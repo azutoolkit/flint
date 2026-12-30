@@ -2,6 +2,7 @@ require "./base"
 require "../deploy/planner"
 require "../deploy/progress"
 require "../config/workdir"
+require "../preview"
 
 module Flint::Commands
   # A command that talks to the hosts of deploy.yml.
@@ -9,6 +10,7 @@ module Flint::Commands
     # Replaced in specs.
     property connect : Proc(Config, Transport) = ->(config : Config) { SSHTransport.new(config.ssh).as(Transport) }
     @config : Config?
+    @preview : String?
     @transport : Transport?
     @store : Saga::Store?
 
@@ -28,7 +30,18 @@ module Flint::Commands
     end
 
     protected def config : Config
-      @config ||= Config.load(@config_path).tap { Workdir.ignore(dir) }
+      @config ||= load
+    end
+
+    private def load : Config
+      app = Config.load(@config_path)
+      Workdir.ignore(dir)
+      @preview.try { |name| Preview.new(app, Preview.name(name)).config } || app
+    end
+
+    # For a command that also works on a preview.
+    protected def preview_option(parser : OptionParser) : Nil
+      parser.on("--preview NAME", "The preview of this name, or of the pull request with this number") { |name| @preview = name }
     end
 
     # The app's directory: where deploy.yml is.
@@ -92,16 +105,17 @@ module Flint::Commands
     end
 
     # Runs the saga, shows it, and turns how it ended into the command's answer.
-    protected def carry_out(deployment : Deployment, & : Saga::Engine -> Nil) : Nil
+    # `again` is the command that goes on with it, when that is not `flint deploy --resume`.
+    protected def carry_out(deployment : Deployment, again : String? = nil, & : Saga::Engine -> Nil) : Nil
       stop_on_signals(deployment)
       status = deployment.run(Progress.for(stderr, @verbose)) { |engine| yield engine }
-      answer = Outcome.new(name, deployment, status)
+      answer = Outcome.new(name, deployment, status, again)
       raise Unsuccessful.new(answer) unless answer.ok?
       json? ? stdout.puts(answer.to_json) : stdout.puts(answer.text)
     end
 
-    protected def carry_out(deployment : Deployment) : Nil
-      carry_out(deployment) { }
+    protected def carry_out(deployment : Deployment, again : String? = nil) : Nil
+      carry_out(deployment, again) { }
     end
 
     protected def failure(error : Flint::Error)
@@ -150,8 +164,10 @@ module Flint::Commands
     getter problems : Array(Problem)
     getter url : String?
     getter canary_url : String?
+    @[JSON::Field(ignore: true)]
+    @again : String?
 
-    def initialize(@command : String, deployment : Deployment, @status : Saga::Status)
+    def initialize(@command : String, deployment : Deployment, @status : Saga::Status, @again : String? = nil)
       plan, state = deployment.plan, deployment.state
       @ok = status.completed? || status.waiting? || status.unfinished?
       @id, @kind, @service, @release = plan.id, plan.kind, plan.config.service, plan.release
@@ -175,13 +191,14 @@ module Flint::Commands
 
     def text : String
       now = previous.try { |release| "#{release} still serves" } || "Nothing was running before, and nothing is now"
+      resume = @again || "flint deploy --resume #{id}"
       case status
       in .completed?       then "#{release} is live#{" at #{url}" if url}"
       in .waiting?         then "#{release} waits at the canary gate, at #{canary_url}.\n`flint promote #{id}` sends everyone to it; `flint abort #{id}` takes it away"
-      in .unfinished?      then "#{release} is live#{" at #{url}" if url}, but tidying up did not finish: #{summary}.\n`flint deploy --resume #{id}` tries again"
-      in .interrupted?     then "Stopped: #{summary}. #{now}.\n`flint deploy --resume #{id}` goes on; `flint abort #{id}` undoes what was done"
+      in .unfinished?      then "#{release} is live#{" at #{url}" if url}, but tidying up did not finish: #{summary}.\n`#{resume}` tries again"
+      in .interrupted?     then "Stopped: #{summary}. #{now}.\n`#{resume}` goes on#{"; `flint abort #{id}` undoes what was done" unless @again}"
       in .undone?          then "Undone. #{now}.\nThe reason: #{reason}"
-      in .undo_incomplete? then "The deploy failed and could not be undone everywhere: #{summary}.\nThe reason it failed: #{reason}\n#{service} stays locked. Look at these hosts, then `flint deploy --resume #{id}` undoes the rest"
+      in .undo_incomplete? then "The deploy failed and could not be undone everywhere: #{summary}.\nThe reason it failed: #{reason}\n#{service} stays locked. Look at these hosts, then `#{resume}` undoes the rest"
       in .running?         then "#{id} is running"
       end
     end

@@ -4,6 +4,7 @@ Every scenario deploys a service of its own to the same two servers, and they al
 import base64, concurrent.futures, os, re, shutil, signal, socket, subprocess, sys, threading, time, traceback, urllib.error
 import lab
 from databases import a_snapshot_before_a_migration, databases
+from previews import previews
 from lab import HOSTS, App, address, on, sh, wait
 
 A, B = HOSTS
@@ -296,10 +297,13 @@ def a_builder():
 
 def old_releases_go():
     app = App("prune")
+    # Another service with the same image name has pulled a release and not started it yet.
+    other = "991231-000000-abcd"
+    on(A, f"docker tag caddy:2.11-alpine localhost:5000/prune:{other}")
     releases = [app.deploy()["release"] for _ in range(4)]
     names = on(A, "docker ps -a --filter label=flint.service=prune --filter label=flint.role=web --format '{{.Label \"flint.release\"}}'").split()
     equal(sorted(names), releases[1:])
-    equal(sorted(on(A, "docker image ls localhost:5000/prune --format '{{.Tag}}'").split()), releases[1:])
+    equal(sorted(on(A, "docker image ls localhost:5000/prune --format '{{.Tag}}'").split()), [*releases[1:], other])
     assert "gone" in app.flint("rollback", releases[0], code=1)["error"]
     # A role that is taken out of deploy.yml stops too.
     settings = (app.dir / "deploy.yml").read_text()
@@ -335,7 +339,7 @@ def a_bare_server():
     equal(app.get(name), release)
 
 
-SCENARIOS = [databases, a_snapshot_before_a_migration, nobody_notices, a_new_neighbour, failures_are_undone, a_failed_swap_goes_back, killed_and_resumed, stopped_with_ctrl_c, canary_gate,
+SCENARIOS = [previews, databases, a_snapshot_before_a_migration, nobody_notices, a_new_neighbour, failures_are_undone, a_failed_swap_goes_back, killed_and_resumed, stopped_with_ctrl_c, canary_gate,
              two_at_once, logs_exec_and_volumes, a_volume_without_a_name, without_a_registry, a_builder, old_releases_go, https, a_bare_server]
 
 

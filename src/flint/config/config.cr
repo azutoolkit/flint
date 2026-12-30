@@ -140,6 +140,18 @@ module Flint
       end
     end
 
+    struct Preview
+      include JSON::Serializable
+      getter host : String
+      getter domain : String
+      # Seconds.
+      getter ttl : Int64
+      getter tls : TLS
+      getter env : Hash(String, String)
+      getter secrets : SecretSource
+      getter addresses : Hash(String, String)
+    end
+
     getter service : String
     getter image : String
     getter registry : Registry
@@ -154,6 +166,7 @@ module Flint
     getter deploy : Rollout
     getter builder : Builder
     getter accessories = {} of String => Accessory
+    getter preview : Preview?
 
     FILE = "deploy.yml"
 
@@ -203,11 +216,12 @@ module Flint
         found << {"migrate.role", "there is no role #{role}"}
       end
       migrate.try { |migrate| snapshot_conflicts(migrate, found) }
+      preview.try { |preview| preview_conflicts(preview, found) }
       if roles.has_key?("migrate")
         found << {"roles.migrate", "the name migrate is Flint's own"}
       end
-      (env.secret + env.clear.keys).each do |name|
-        found << {"env", "#{name} would change how docker itself runs on the host"} if name.matches?(RESERVED_ENV)
+      {"env" => env.secret + env.clear.keys, "preview" => preview.try { |one| one.env.keys + one.addresses.keys } || [] of String}.each do |path, names|
+        names.each { |name| found << {path, "#{name} would change how docker itself runs on the host"} if name.matches?(RESERVED_ENV) }
       end
       env.secret.each do |name|
         found << {"env.secret", "#{name} is also in env.clear"} if env.clear.has_key?(name)
@@ -242,6 +256,19 @@ module Flint
       found << {"migrate.on_failure", "restore needs a snapshot: name the accessory"} unless migrate.snapshot
       if deploy.canary_gate?
         found << {"migrate.on_failure", "restore does not go with deploy.canary_gate: the old release writes for as long as the gate waits, and all of that would be lost"}
+      end
+    end
+
+    private def preview_conflicts(preview : Preview, found : Array({String, String})) : Nil
+      found << {"preview", "there is no proxy, so nobody could see a preview"} unless proxy
+      preview.addresses.each do |variable, name|
+        type = accessories[name]?.try(&.type)
+        found << {"preview.addresses.#{variable}", "there is no accessory #{name}"} unless type
+        found << {"preview.addresses.#{variable}", "#{name} is a file and has no address"} if type == "sqlite"
+      end
+      volumes.each do |volume|
+        next if !volume.starts_with?('/') || volume.ends_with?(":ro")
+        found << {"preview", "a preview would write to #{volume.partition(':').first} of its host, which could be the app's: use a volume with a name, or `:ro`"}
       end
     end
 
@@ -284,7 +311,7 @@ module Flint
 
     # Every machine that `flint setup` makes ready.
     def machines : Array(String)
-      (hosts + [builder.host].compact + accessories.values.map(&.host)).uniq
+      (hosts + [builder.host, preview.try(&.host)].compact + accessories.values.map(&.host)).uniq
     end
 
     # Every host, in one order, so two deploys that lock several hosts cannot wait for each other.
@@ -295,6 +322,11 @@ module Flint
     # The hosts that get public traffic.
     def web_hosts : Array(String)
       proxy.try { |proxy| roles[proxy.role].hosts } || [] of String
+    end
+
+    # Whether the host needs the proxy.
+    def proxied?(host : String) : Bool
+      web_hosts.includes?(host) || preview.try(&.host) == host
     end
 
     # The host that keeps the copy of every saga's journal.

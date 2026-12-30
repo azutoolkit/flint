@@ -62,6 +62,13 @@ module Flint
       "#{accessory.host}: a daily backup needs systemd, and sudo without a password. Leave out `at` to save by hand"
     end
 
+    # Starts the server when it does not run as it should; says whether it had to.
+    def start : Bool
+      return false unless outdated?
+      server.try(&.boot)
+      true
+    end
+
     def apply(force : Bool = false) : Nil
       server.try(&.boot) if force || outdated?
       Schedule.new(accessory).install

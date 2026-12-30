@@ -103,13 +103,16 @@ module Flint::Commands
       width = targets.max_of(&.size) + (role || config.roles.keys.max_by(&.size)).size + 1
       command = Command.script(FOLLOW, [config.service, role.to_s, @lines.to_s, @release.to_s])
       FanOut.each(targets, targets.size) do |host|
-        transport.follow(host, command) do |line|
-          name, _, text = line.partition(' ')
-          show(name, host, text, width)
-          stdout.flush
-          nil
-        end
+        transport.follow(host, command) { |line| show(host, line, width) }
       end
+    end
+
+    # A line that begins with the role. A method, as Crystal 1.22 cannot always compile this assignment in a block in a
+    # block ("BUG: missing var").
+    private def show(host : String, line : String, width : Int32) : Nil
+      role, _, text = line.partition(' ')
+      show(role, host, text, width)
+      stdout.flush
     end
   end
 end

@@ -40,7 +40,9 @@ module Flint
 
     @values : Hash(String, String)?
 
-    def initialize(@source : Config::SecretSource, @env : Hash(String, String) = ENV.to_h, @dir : String = ".")
+    # `given` are values Flint made itself; they win over all the others.
+    def initialize(@source : Config::SecretSource, @env : Hash(String, String) = ENV.to_h, @dir : String = ".",
+                   @given : Hash(String, String) = {} of String => String)
     end
 
     def [](name : String) : Secret
@@ -62,7 +64,7 @@ module Flint
     end
 
     private def value(name : String) : String?
-      @env[name]?.presence || values[name]?.presence
+      @given[name]? || @env[name]?.presence || values[name]?.presence
     end
 
     private def values : Hash(String, String)
@@ -73,7 +75,8 @@ module Flint
       File.expand_path(@source.file, @dir)
     end
 
-    private def from_file : Hash(String, String)
+    # What the file alone says.
+    def from_file : Hash(String, String)
       return {} of String => String unless File.file?(path)
       EnvFile.parse(File.read(path), @source.file)
     end

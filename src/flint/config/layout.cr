@@ -87,6 +87,17 @@ module Flint
         .field("args", List.new(Text.new, "More arguments for the server, such as [-c, shared_buffers=1GB]"), default: "[]")
         .field("backup", backup, default: "{}")
 
+      preview = Record.new("Where `flint preview up` puts the app of a pull request, with databases and secrets of its own")
+        .field("host", Text.new("The server the previews run on, best not one that serves the app", HOSTNAME, "a host name or an IPv4 address"), required: true)
+        .field("domain", Text.new("A preview is at <name>.<domain>: point *.<domain> at the host", HOSTNAME, "a host name"), required: true)
+        .field("ttl", Duration.new(3600_i64..7_776_000_i64, "How long after its last `up` a preview is taken away by itself"), default: "7d")
+        .field("tls", tls, default: "{}")
+        .field("env", Table.new(ENV_NAME, "an environment variable name", Text.new, "Values that differ from env. A name of env.secret can be here too"), default: "{}")
+        .field("secrets", Record.new("Where a preview's secret values are read, never where the app's are")
+          .field("file", Text.new("A file of NAME=value lines, kept out of git"), default: ".flint/preview.env")
+          .field("command", List.new(Text.new, "A program that prints NAME=value lines"), default: "[]"), default: "{}")
+        .field("addresses", Table.new(ENV_NAME, "an environment variable name", Text.new, "Which variable gets the address of which accessory. What an Azu app declares needs no line"), default: "{}")
+
       Record.new("Flint's deploy.yml")
         .field("service", Text.new("The app's name on the hosts", /\A[a-z](?:[a-z0-9-]{0,38}[a-z0-9])?\z/, "a name of lower-case letters, digits and dashes"), required: true)
         .field("image", Text.new("The image's name, without a tag", /\A[a-z0-9]+(?:[._-][a-z0-9]+)*(?::\d{1,5})?(?:\/[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*)*\z/, "an image name without a tag"), required: true)
@@ -101,6 +112,7 @@ module Flint
         .field("deploy", deploy, default: "{}")
         .field("builder", builder, default: "{}")
         .field("accessories", Table.new(/\A[a-z][a-z0-9]{0,19}\z/, "a name of lower-case letters and digits", accessory, "Databases and stores next to the app"), default: "{}")
+        .field("preview", preview)
     end
 
     def self.json_schema : JSON::Any

@@ -29,7 +29,8 @@ module Flint
 
   # Removes the releases beyond `retain_releases`: containers, images and notes, of this service only.
   class Prune < HostStep
-    # An image without a container is one of a deploy that was undone.
+    # An image without a container is one of a deploy that was undone. Other services may use the same image name, and one
+    # may have pulled a release that it did not start yet: `before` tells which releases are of this service.
     PRUNE = <<-'SH'
       service=$1; live=$2; keep=$3; image=$4; home=$5
       kept=$(docker ps --all --filter "label=flint.service=$service" --format '{{.Label "flint.role"}} {{.Label "flint.release"}}' \
@@ -39,6 +40,7 @@ module Flint
         printf '%s\n' "$kept" | grep -qx "$release" || { docker rm --force "$name" >/dev/null </dev/null; echo "removed $name"; }
       done
       docker image ls "$image" --format '{{.Tag}}' | grep -E '^[0-9]{6}-[0-9]{6}-[a-z0-9]{4}$' | while read -r release; do
+        [ -d "$home/before/$release" ] || continue
         printf '%s\n' "$kept" | grep -qx "$release" || docker image rm "$image:$release" >/dev/null 2>&1 </dev/null || true
       done
       ls "$home/before" | sort -r | tail -n +21 | while read -r old; do rm -rf "$home/before/$old"; done

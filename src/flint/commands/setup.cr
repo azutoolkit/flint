@@ -26,7 +26,7 @@ module Flint::Commands
 
     def work : Nil
       hosts = FanOut.map(config.machines, config.deploy.parallel) do |host|
-        HostSetup.new(transport, host, config.service, config.web_hosts.includes?(host), @upgrade_proxy)
+        HostSetup.new(transport, host, config.service, config.proxied?(host), @upgrade_proxy)
       end
       obstacles = hosts.flat_map(&.obstacles)
       raise Error.new("Nothing was changed.\n#{obstacles.join('\n')}") unless obstacles.empty?

@@ -15,6 +15,7 @@ module Flint::Commands
 
     protected def options(parser : OptionParser) : Nil
       super
+      preview_option(parser)
       parser.on("--host HOST", "Only on this host") { |name| @host = name }
       parser.on("--release ID", "Of this release, not of the one that serves") { |id| @release = id }
     end

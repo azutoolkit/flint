@@ -12,6 +12,11 @@ module Flint::Commands
       "Show what runs where, who holds the lock, and the last deploys"
     end
 
+    protected def options(parser : OptionParser) : Nil
+      super
+      preview_option(parser)
+    end
+
     def work : Nil
       facts = FanOut.map(config.hosts, config.deploy.parallel) { |host| ask(host) }
       history = mirror.list(HISTORY) rescue [] of SagaMirror::Copy

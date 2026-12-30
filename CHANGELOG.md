@@ -23,10 +23,13 @@
 - `flint monitor` shows the servers and containers, and with `require "flint/monitor"` in an Azu app its requests, queries,
   jobs and memory. No address, statement or parameter leaves the app.
 - `flint dev` starts the databases of `deploy.yml` on this machine and prints the app's environment for them.
+- `flint preview up 12` deploys a pull request at an address of its own, with its own database and secrets, and
+  `flint preview down 12` takes it away with its data. One that is forgotten goes by itself.
 - What an Azu app declares with `Azu.infrastructure` is read from its source: `flint init --azu` writes the accessories and
   secrets for it, `flint deploy` refuses when something has no place in `deploy.yml` or is an address of another kind, and
   `flint dev` starts it.
 - `registry.mode: direct` sends the image over SSH, without a registry, and `builder.host` builds on a server.
+- The end of a deploy no longer removes an image that another service with the same image name is about to start.
 - A deploy no longer fails when another service changes the proxy's routes at the same moment, also not while it looks at
   the route it is about to replace.
 - An open WebSocket no longer closes when another service is deployed to the same server for the first time.

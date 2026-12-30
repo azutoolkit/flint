@@ -132,3 +132,17 @@ installs Docker there. A build takes processor time and memory from whatever els
 | `backup.endpoint` | Amazon S3 | The address of another S3 service |
 | `backup.region` | `us-east-1` | |
 | `backup.access_key`, `backup.secret_key` | | `{ secret: NAME }`. Required with `to` |
+
+## `preview`
+
+[Previews](previews.md) explains it. Leave it out when you have none.
+
+| Key | Default | |
+| --- | --- | --- |
+| `host` | required | The server the previews run on, best not one that serves the app |
+| `domain` | required | A preview is at `<name>.<domain>`. Point `*.<domain>` at the host |
+| `ttl` | `7d` | How long after its last `up` a preview goes by itself, from `1h` to `90d` |
+| `tls` | `{ mode: auto }` | As under `proxy` |
+| `env` | none | Values that differ from `env`. A name of `env.secret` can be here too |
+| `secrets` | `{ file: .flint/preview.env }` | Where a preview's secrets are read: a `file` or a `command` |
+| `addresses` | none | Which variable gets the address of which accessory: `{ DATABASE_URL: db }` |
