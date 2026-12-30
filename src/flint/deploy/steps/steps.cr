@@ -10,13 +10,18 @@ module Flint
     def self.for(context : Context) : Array(Saga::Step)
       steps = [LockHosts.new(context, "lock", context.config.hosts)] of Saga::Step
       if context.plan.kind.deploy?
-        steps << BuildImage.new(context, "build") << PushImage.new(context, "push")
-        steps << PullImage.new(context, "pull", context.config.hosts)
+        steps << BuildImage.new(context, "build")
+        if context.config.registry.direct?
+          steps << SendImage.new(context, "send", context.config.hosts)
+        else
+          steps << PushImage.new(context, "push") << PullImage.new(context, "pull", context.config.hosts)
+        end
       end
       traffic(context, steps)
       roles(context, steps)
       steps << Drain.new(context, "drain", context.config.hosts)
       steps << Prune.new(context, "prune", context.config.hosts)
+      steps << CleanBuilder.new(context, "clean") if context.plan.kind.deploy?
       steps << UnlockHosts.new(context, "unlock", context.config.hosts)
     end
 

@@ -30,6 +30,19 @@ module Flint
       Names.home(service)
     end
 
+    # The environment for this machine's `docker`, so that it works in the Docker that builds.
+    def docker : Hash(String, String?)
+      config.builder.host.try { |host| transport.docker(host) } || local_docker
+    end
+
+    # A `docker` with a login of its own has not heard of the context that was chosen, as Docker Desktop and Colima do.
+    private getter local_docker : Hash(String, String?) do
+      found = {} of String => String?
+      address = Exec.run(["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"]).stdout.strip rescue ""
+      found["DOCKER_HOST"] = address if address.starts_with?("unix://") && !ENV.has_key?("DOCKER_HOST")
+      found
+    end
+
     # Runs one of Flint's scripts on a host. Its functions are in `PRELUDE`.
     def script(host : String, source : String, args : Array(String) = [] of String, input : String? = nil,
                timeout : Time::Span = 1.minute, log : (String -> Nil)? = nil) : String

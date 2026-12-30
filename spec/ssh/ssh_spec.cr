@@ -54,4 +54,38 @@ describe Flint::SSHTransport do
       ssh.close
     end
   end
+
+  it "packs an image and hands it to ssh, and the answer is ssh's" do
+    with_dir do |dir|
+      {"docker" => "[ \"$DOCKER_HOST $1 $2\" = 'unix:///there save shop:1' ] && printf layers", "ssh" => "(zstd -dc || gzip -dc) 2>/dev/null; exit 3"}.each do |name, body|
+        File.write(File.join(dir, name), "#!/bin/sh\n#{body}\n", 0o755)
+      end
+      ssh = Flint::SSHTransport.new(Flint::Config::SSH.from_json(%({"user":"root"})), File.join(dir, "ssh"))
+      env = {"DOCKER_HOST" => "unix:///there", "PATH" => "#{dir}:#{ENV["PATH"]}"} of String => String?
+      result = ssh.run("h", Flint::Command.new(["docker", "load"], image: Flint::Command::Image.new("shop:1", env)))
+      {result.status, result.stdout}.should eq({3, "layers"})
+      ssh.close
+    end
+  end
+
+  it "leads to the host's Docker, and says when it cannot" do
+    with_dir do |dir|
+      fake = File.join(dir, "ssh")
+      File.write(fake, <<-'SH', 0o755)
+        #!/bin/sh
+        for word in "$@"; do
+          case "$word" in *:/var/run/docker.sock) touch "${word%%:*}"; exec sleep 30;; esac
+        done
+        SH
+      ssh = Flint::SSHTransport.new(Flint::Config::SSH.from_json(%({"user":"root"})), fake)
+      socket = ssh.docker("h")["DOCKER_HOST"].to_s
+      ssh.docker("h")["DOCKER_HOST"].should eq socket
+      File.exists?(socket.lchop("unix://")).should be_true
+      ssh.close
+      File.write(fake, "#!/bin/sh\necho 'administratively prohibited' >&2\nexit 255\n")
+      refused = Flint::SSHTransport.new(Flint::Config::SSH.from_json(%({"user":"root"})), fake)
+      expect_raises(Flint::Saga::Unreachable, "h: administratively prohibited") { refused.docker("h") }
+      refused.close
+    end
+  end
 end

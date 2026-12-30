@@ -254,6 +254,45 @@ def a_volume_without_a_name():
     free(app)
 
 
+def without_a_registry():
+    """The image goes over SSH; flint dies while it does, and the next one goes on."""
+    app = App("direct", registry="{ mode: direct }")
+    app.commit("ok")
+    process = app.start("deploy")
+    release = wait("the lock", lambda: on(A, "readlink /var/lib/flint/services/direct/lock").split()[0])
+    wait("the image on its way", lambda: "docker load" in sh("docker", "exec", A, "ps", "-eo", "args"))
+    process.send_signal(signal.SIGKILL)
+    time.sleep(31)
+    equal(app.flint("deploy", "--resume", release)["status"], "completed")
+    equal(app.live(), [release] * 2)
+    second = app.deploy()["release"]
+    equal(app.live(), [second] * 2)
+    equal(app.flint("rollback")["release"], release)
+    equal(sorted(on(B, "docker image ls direct --format '{{.Tag}}'").split()), [release, second])
+    free(app)
+
+
+def a_builder():
+    """Host B builds: this machine never has the image, and B sends nothing to itself."""
+    subprocess.run(f"docker save python:3-alpine | docker exec -i {B} docker load", shell=True, check=True, capture_output=True)
+    app = App("built", registry="{ mode: direct }", builder=f"{{ host: {B} }}")
+    first = app.deploy()["release"]
+    equal(app.live(), [first] * 2)
+    equal(sh("docker", "image", "ls", "-q", "built"), "", "images here")
+    assert "it is there already" in app.start("history", first).communicate(timeout=60)[0]
+    bad = app.deploy("bad-build", 1)
+    assert bad["reason"].startswith("build"), bad
+    equal(app.live(), [first] * 2)
+    # Another builder, which serves nothing: it keeps the newest images only.
+    text = (app.dir / "deploy.yml").read_text()
+    (app.dir / "deploy.yml").write_text(text.replace(f"[{A}, {B}]", f"[{A}]"))
+    for _ in range(4):
+        last = app.deploy()["release"]
+    equal(app.get(A), last)
+    kept = on(B, "docker image ls built --format '{{.Tag}}'").split()
+    assert last in kept and len(kept) <= 5, kept
+
+
 def old_releases_go():
     app = App("prune")
     releases = [app.deploy()["release"] for _ in range(4)]
@@ -296,7 +335,7 @@ def a_bare_server():
 
 
 SCENARIOS = [nobody_notices, a_new_neighbour, failures_are_undone, a_failed_swap_goes_back, killed_and_resumed, stopped_with_ctrl_c, canary_gate,
-             two_at_once, logs_exec_and_volumes, a_volume_without_a_name, old_releases_go, https, a_bare_server]
+             two_at_once, logs_exec_and_volumes, a_volume_without_a_name, without_a_registry, a_builder, old_releases_go, https, a_bare_server]
 
 
 def the_proxy_comes_back():

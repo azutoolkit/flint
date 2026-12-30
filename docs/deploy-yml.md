@@ -11,9 +11,13 @@ An unknown key is an error, so a typo does not go unnoticed. `flint config` show
 
 | Key | Default | |
 | --- | --- | --- |
-| `mode` | `remote` | Push to a registry and pull on the hosts |
+| `mode` | `remote` | `remote`: push to a registry and pull on the hosts. `direct`: no registry, the image goes over SSH |
 | `server` | Docker Hub | `ghcr.io`, `registry.example.com:5000`, ... |
 | `username`, `password` | none | The login; `password: { secret: NAME }` names the secret. The hosts log in for the pull only and keep nothing |
+
+`registry: { mode: direct }` sends the whole packed image to every host that does not have it, through the machine that
+runs `flint`. Nothing else is needed for one or two servers and an image of up to a few hundred megabytes. A registry is
+quicker with more: a host pulls only the layers that are new. `image` is any name then, such as `shop`.
 
 ## `ssh`
 
@@ -95,4 +99,10 @@ would start with an empty one.
 | `context` | `.` | |
 | `dockerfile` | `Dockerfile` | |
 | `platform` | the hosts' | `linux/amd64` or `linux/arm64` |
+| `host` | this machine | A server that builds, reached over SSH like the others. It can be one of the hosts |
 | `args` | none | Build arguments. They can be read from the image: no secrets |
+
+`builder: { host: 10.0.0.5 }` is for a laptop with another architecture than the servers, or a slow one: compiling for
+x86-64 on an ARM machine is emulated and takes many times as long. This machine then needs the `docker` command but no
+running Docker; the files that `.dockerignore` lets through go to the server, only the changed ones. `flint setup`
+installs Docker there. A build takes processor time and memory from whatever else runs on that server.

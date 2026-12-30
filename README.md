@@ -48,6 +48,8 @@ Deploying shop 261229-234735-7e5z (commit ff45f596c674)
      clear: { CRYSTAL_ENV: production }
      secret: [DATABASE_URL]
    ```
+
+   Without a registry, write `image: shop` and `registry: { mode: direct }`: the image goes over SSH.
 3. Put the secrets in `.flint/secrets.env` and add `.flint` to `.dockerignore`; or set them in the shell's
    environment.
 4. Run `flint setup` once, then `flint deploy`.

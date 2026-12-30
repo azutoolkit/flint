@@ -7,6 +7,7 @@ require "../init/azu_app"
 module Flint::Commands
   class Init < Base
     @azu = false
+    @direct = false
     @server = "203.0.113.10"
     @domain = "app.example.com"
     @image : String?
@@ -39,10 +40,12 @@ module Flint::Commands
       parser.on("--server HOST", "The server to deploy to") { |host| @server = host }
       parser.on("--domain NAME", "The app's public host name") { |host| @domain = host }
       parser.on("--image NAME", "The image's name, with its registry (default: from the GitHub remote)") { |image| @image = image }
+      parser.on("--direct", "Use no registry: the image goes to the server over SSH") { @direct = true }
       config_option(parser)
     end
 
     def execute : Nil
+      raise UsageError.new("--direct uses no registry: leave out --image") if @direct && @image
       raise UsageError.new("#{@config_path} is there already. Delete it first to start over") if File.exists?(@config_path)
       @app = AzuApp.new(dir) if @azu
       file = render
@@ -84,7 +87,7 @@ module Flint::Commands
     end
 
     private def image : String
-      @image ||= begin
+      @image ||= @direct ? service : begin
         origin = Exec.run(["git", "-C", dir, "remote", "get-url", "origin"]).stdout.strip rescue ""
         found = origin.match(/github\.com[:\/]([^\/]+)\/([^\/]+?)(?:\.git)?\z/)
         found ? "ghcr.io/#{found[1]}/#{found[2]}".downcase : "ghcr.io/acme/#{service}"

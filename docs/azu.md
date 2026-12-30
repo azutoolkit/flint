@@ -16,6 +16,8 @@ Next
   2. Commit, then run `flint setup` and `flint deploy`
 ```
 
+`--direct` in place of `--image` needs no registry: the image goes to the server over SSH.
+
 It keeps files that exist, so a `Dockerfile` from `azu new --docker` stays as it is, and it stops when there is a
 `deploy.yml`.
 

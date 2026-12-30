@@ -44,6 +44,17 @@ describe "flint init" do
     end
   end
 
+  it "needs no registry with --direct" do
+    with_dir do |dir|
+      init(dir, "--direct", "--image", "ghcr.io/ada/shop")[0].should eq 2
+      code, output, _ = init(dir, "--direct", "--json", "--server", "web1", "--domain", "shop.test")
+      code.should eq 0
+      config = Flint::Config.load(File.join(dir, "deploy.yml"))
+      {config.registry.direct?, config.image}.should eq({true, config.service})
+      {output, text(dir, ".flint/secrets.env")}.join.should_not contain "REGISTRY_TOKEN"
+    end
+  end
+
   it "changes nothing when deploy.yml exists or a value is wrong" do
     project do |dir|
       init(dir, "--azu", "--server", "not a host")[0].should eq 1

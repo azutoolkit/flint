@@ -1,7 +1,10 @@
 # How Flint deploys this app. `flint config` checks the file; docs/deploy-yml.md in azutoolkit/flint has every key.
 service: <%= service %>
 image: <%= image %>
-<% if server = registry -%>
+<% if @direct -%>
+# No registry: the image goes to the server over SSH.
+registry: { mode: direct }
+<% elsif server = registry -%>
 registry: { server: <%= server %>, username: <%= username %>, password: { secret: REGISTRY_TOKEN } }
 <% end -%>
 ssh: { user: root }

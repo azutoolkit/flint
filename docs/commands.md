@@ -2,7 +2,7 @@
 
 | Command | |
 | --- | --- |
-| `flint init [--azu] [--server HOST] [--domain NAME] [--image NAME]` | Write a `deploy.yml`, and with `--azu` [what an Azu app's image needs](azu.md) |
+| `flint init [--azu] [--server HOST] [--domain NAME] [--image NAME\|--direct]` | Write a `deploy.yml`, and with `--azu` [what an Azu app's image needs](azu.md) |
 | `flint setup [--yes] [--upgrade-proxy]` | Make the hosts ready |
 | `flint deploy [--plan] [--dirty] [--resume ID]` | Put the current commit live |
 | `flint rollback [RELEASE] [--plan]` | Put an older release live again; the one before when none is named |

@@ -11,7 +11,7 @@ module Flint
       command = List.new(Text.new, "The program and its arguments, one list item each; no shell is involved", min: 1)
 
       registry = Record.new("Where the image goes between the build and the hosts")
-        .field("mode", Choice.new(%w[remote], "remote: push to a registry and pull on the hosts"), default: "remote")
+        .field("mode", Choice.new(%w[remote direct], "remote: push to a registry and pull on the hosts; direct: no registry, the image goes over SSH"), default: "remote")
         .field("server", Text.new("The registry's address; Docker Hub when left out", /\A[A-Za-z0-9.-]+(?::\d{1,5})?\z/, "a registry address such as ghcr.io"))
         .field("username", Text.new("Who logs in; leave it out for a registry without a login"))
         .field("password", Record.new("The secret that holds the password").field("secret", env_name, required: true))
@@ -52,6 +52,7 @@ module Flint
         .field("context", Text.new, default: ".")
         .field("dockerfile", Text.new, default: "Dockerfile")
         .field("platform", Choice.new(%w[linux/amd64 linux/arm64], "The hosts' architecture when left out"))
+        .field("host", Text.new("A server that builds, over SSH, in place of this machine", HOSTNAME, "a host name or an IPv4 address"))
         .field("args", Table.new(ENV_NAME, "a build argument name", Text.new, "Build arguments. They stay in the image: no secrets"), default: "{}")
 
       env = Record.new("The containers' environment")

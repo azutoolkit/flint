@@ -6,8 +6,13 @@ module Flint
     # What the program reads on stdin. Secrets go this way: arguments show in the host's process list.
     getter input : String?
     getter timeout : Time::Span
+    # In place of `input`: an image of this machine's Docker, packed.
+    getter image : Image?
 
-    def initialize(@argv : Array(String), @input : String? = nil, @timeout : Time::Span = 1.minute)
+    # `env` says which Docker has it.
+    record Image, name : String, env : Hash(String, String?)
+
+    def initialize(@argv : Array(String), @input : String? = nil, @timeout : Time::Span = 1.minute, @image : Image? = nil)
     end
 
     # A shell script of Flint's own, with its values as $1, $2, ...

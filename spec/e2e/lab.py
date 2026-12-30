@@ -101,7 +101,7 @@ class App:
 
     SECRET = "postgres://shop:correct-horse-battery@db/shop"
 
-    def __init__(self, name="shop", deploy="", hosts=HOSTS, worker=True):
+    def __init__(self, name="shop", deploy="", hosts=HOSTS, worker=True, registry=None, builder=None):
         self.name, self.host = name, f"{name}.example.com"
         self.dir = WORK / name
         shutil.copytree(HERE / "app", self.dir)
@@ -110,7 +110,9 @@ class App:
             roles += f"  worker: {{ hosts: [{hosts[0]}], command: [python, server.py, worker] }}\n"
         (self.dir / "deploy.yml").write_text(f"""\
 service: {name}
-image: localhost:5000/{name}
+image: {name if registry else f"localhost:5000/{name}"}
+registry: {registry or "{ mode: remote }"}
+builder: {builder or "{}"}
 ssh: {{ user: deploy, config: {WORK}/ssh_config }}
 roles:
 {roles}proxy: {{ host: {self.host}, tls: {{ mode: off }} }}

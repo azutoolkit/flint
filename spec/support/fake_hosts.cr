@@ -33,6 +33,10 @@ class FakeHosts < Flint::Transport
     block.call("web hello from #{host}")
   end
 
+  def docker(host : String) : Hash(String, String?)
+    {"DOCKER_HOST" => "unix:///#{host}"} of String => String?
+  end
+
   # The exit code `attach` answers.
   property attached = 0
 

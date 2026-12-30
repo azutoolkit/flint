@@ -6,6 +6,7 @@
 | --- | --- | --- | --- |
 | `lock` | every host | nobody else deploys this service | unlock, last of all |
 | `build`, `push`, `pull` | here, then every host | the image, tagged with the release's id | nothing: the image is removed by the next deploy |
+| `build`, `send` | here, then every host | the same with `registry.mode: direct`: over SSH | |
 | `boot` | web hosts | the new container, without traffic | remove it |
 | `migrate` | one host | your command, in the new image | the database stays as the migration left it |
 | `health` | web hosts | wait for a `200`, asked from the proxy's side | nothing to undo |
@@ -16,6 +17,7 @@
 | | | **The release is live. From here on nothing is undone** | |
 | `drain` | every host | stop the old containers, with `drain_timeout` to finish | |
 | `prune` | every host | keep `retain_releases` older releases, remove the rest | |
+| `clean` | here | keep the newest 3 images where they are built | |
 | `unlock` | every host | | |
 
 The old web containers run until everything that can fail is behind, so going back is as quick as going forward.
@@ -41,6 +43,7 @@ web host as well (`/var/lib/flint/services/<service>/sagas`).
 - **Flint is killed, or the laptop goes to sleep.** `flint deploy --resume ID` reads the journal and goes on. A step
   that was started and has no result is run again; every step can be repeated. A migration goes on by itself on the
   server, and the resumed deploy waits for the same one.
+  With `registry.mode: direct` and no `builder.host`, only the machine that built the image can go on before it is sent.
 - **A host cannot be reached.** The deploy stops there and can be resumed or aborted. During `swap` and `roll` it is
   undone at once instead, so the hosts do not serve different releases.
 - **An undo fails.** Flint undoes what it can, keeps the lock, and names the hosts to look at. `--resume` tries the

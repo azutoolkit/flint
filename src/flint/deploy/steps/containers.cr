@@ -33,7 +33,8 @@ module Flint
       clear = {"FLINT_RELEASE" => plan.release, "FLINT_VERSION" => plan.version}
       settings.try(&.port).try { |port| clear["PORT"] = port.to_s }
       clear.merge!(config.env.clear)
-      options = ["--network", Names::NETWORK, "--log-driver", "local", "--log-opt", "max-size=10m", "--log-opt", "max-file=5"]
+      # The image is there; a name without a registry must not be looked for on Docker Hub.
+      options = ["--pull", "never", "--network", Names::NETWORK, "--log-driver", "local", "--log-opt", "max-size=10m", "--log-opt", "max-file=5"]
       {Names::LABEL_SERVICE => config.service, Names::LABEL_ROLE => role, Names::LABEL_RELEASE => plan.release, Names::LABEL_VERSION => plan.version}
         .each { |label, value| options << "--label" << "#{label}=#{value}" }
       config.volumes.each { |volume| options << "--volume" << volume }

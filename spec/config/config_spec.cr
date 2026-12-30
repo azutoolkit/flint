@@ -65,6 +65,7 @@ describe Flint::Config do
     problems(MINIMAL.sub("[10.0.0.1]", "[10.0.0.1, 10.0.0.2]")).first.should contain "line 7: proxy.tls: 2 web hosts cannot each get"
     problems(MINIMAL.sub("      port: 4000\n", "").sub("    port: 4000\n", "")).first.should contain "the proxied role needs a port"
     problems(MINIMAL + "\nenv: { clear: { A: 1 }, secret: [A] }").first.should contain "A is also in env.clear"
+    problems(MINIMAL + "\nregistry: { mode: direct, server: ghcr.io }").first.should contain "mode direct uses no registry"
     problems(MINIMAL + "\nmigrate: { command: [x], role: jobs }").should eq ["line 9: migrate.role: there is no role jobs"]
   end
 

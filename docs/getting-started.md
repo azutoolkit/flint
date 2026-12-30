@@ -1,7 +1,8 @@
 # Getting started
 
-You need a Linux server that you can log in to with an SSH key, a Docker registry, Docker on the machine you deploy
-from, and an app with a `Dockerfile` that answers `200` on a health path.
+You need a Linux server that you can log in to with an SSH key, Docker on the machine you deploy from, and an
+app with a `Dockerfile` that answers `200` on a health path. A Docker registry is optional: with
+[`registry: { mode: direct }`](deploy-yml.md#registry) the image goes to the server over SSH.
 
 An app made with `azu new` has a shorter way: [Deploying an Azu app](azu.md).
 

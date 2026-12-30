@@ -25,7 +25,7 @@ module Flint::Commands
     end
 
     def work : Nil
-      hosts = FanOut.map(config.hosts, config.deploy.parallel) do |host|
+      hosts = FanOut.map((config.hosts + [config.builder.host].compact).uniq, config.deploy.parallel) do |host|
         HostSetup.new(transport, host, config.service, config.web_hosts.includes?(host), @upgrade_proxy)
       end
       obstacles = hosts.flat_map(&.obstacles)

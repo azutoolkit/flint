@@ -25,6 +25,7 @@ module Flint
         raise Error.new("There are changes that are not committed, so the release could not be told from #{git.commit}. Commit them, or pass --dirty")
       end
       check_hosts
+      check_builder
       # Now, not when half of the hosts have started.
       secrets.fetch((config.env.secret + [config.registry.password.try(&.secret)].compact).uniq)
       id = Plan.new_id
@@ -75,6 +76,13 @@ module Flint
         next unless lock = fact.lock
         raise Error.new("#{config.service} is locked on #{fact.host} by #{lock}. See `flint status`")
       end
+    end
+
+    private def check_builder : Nil
+      return unless host = config.builder.host
+      found = facts.find { |fact| fact.host == host } || HostFacts.ask(@transport, host, config.service)
+      raise Error.new("Not ready: the builder #{host} lacks Docker, usable by the ssh user. Run `flint setup`") unless found.docker
+      notes << "The builder #{host} is #{found.platform}, and the image is for #{platform}: it has to emulate that, which is slow" if found.platform != platform
     end
 
     # The image has one architecture, so the hosts do too.

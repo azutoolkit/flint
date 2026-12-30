@@ -45,11 +45,46 @@ describe "flint deploy" do
       code, output, _ = run_on(hosts, dir, "deploy", "--plan", "--json")
       code.should eq 0
       document = JSON.parse(output)
-      document["steps"].as_a.map(&.["id"].as_s).should eq %w[lock build push pull boot migrate health route swap roll-worker drain prune unlock]
+      document["steps"].as_a.map(&.["id"].as_s).should eq %w[lock build push pull boot migrate health route swap roll-worker drain prune clean unlock]
       document["steps"].as_a.reject(&.["after_commit"].as_bool).last["id"].should eq "roll-worker"
       hosts.scripts.uniq.size.should eq 1
       output.should_not contain "correct-horse"
       Dir.exists?(File.join(dir, ".flint", "state.db")).should be_false
+    end
+  end
+
+  it "sends the image over SSH when there is no registry" do
+    direct = FULL.sub(/registry: .*/, "registry: { mode: direct }").sub("ghcr.io/acme/shop", "shop")
+    checkout(direct) do |dir|
+      hosts = FakeHosts.new
+      hosts.answers["docker image inspect"] = Flint::Result.new(0, "yes", "")
+      code, output, _ = run_on(hosts, dir, "deploy", "--plan", "--json")
+      code.should eq 0
+      steps = JSON.parse(output)["steps"].as_a
+      steps.map(&.["id"].as_s)[0, 4].should eq %w[lock build send boot]
+      steps[2]["targets"].as_a.map(&.as_s).should eq %w[web1 web2]
+
+      # An image that is there is not sent again; one that is here no more cannot be.
+      step = Flint::Steps.for(context(hosts, dir, plan(direct)))[2]
+      step.run("web1", SILENT)
+      hosts.sent.last.command.image.should be_nil
+      hosts.answers.clear
+      expect_raises(Flint::Error, "on the machine that built it (ada@laptop)") { step.run("web1", SILENT) }
+    end
+  end
+
+  it "asks the builder too, before it does anything" do
+    checkout(FULL + "\nbuilder: { host: big1 }\n") do |dir|
+      hosts = FakeHosts.new
+      hosts.facts["big1"] = "arch aarch64\ndocker 29.1.0"
+      code, output, err = run_on(hosts, dir, "deploy", "--plan")
+      code.should eq 0
+      output.should contain "build ghcr.io/acme/shop"
+      output.should contain "linux/amd64 on big1"
+      err.should contain "it has to emulate that"
+      hosts.facts["big1"] = "arch x86_64\ndocker "
+      code, _, err = run_on(hosts, dir, "deploy")
+      {code, err.includes?("the builder big1 lacks Docker")}.should eq({1, true})
     end
   end
 
@@ -148,6 +183,8 @@ describe Flint::Steps do
       lines.join.should_not match(/correct-horse|token-staple/)
       boot = hosts.sent.find! { |sent| sent.command.argv.includes?("shop-web-261229-120000-abcd") && sent.command.argv.includes?("--detach") == false && !sent.command.input.to_s.empty? }
       Base64.decode_string(boot.command.input.to_s.split(' ').last).should eq SECRET
+      # Nothing is looked for in a registry when a container starts.
+      boot.command.argv.join(' ').should contain "--pull never"
       boot.command.argv.should contain "GREETING=it's $(reboot); `reboot`"
       Process.parse_arguments(boot.command.to_shell).should eq boot.command.argv
     end
@@ -181,6 +218,10 @@ private class CutOff < Flint::Transport
 
   def attach(host : String, command : Flint::Command, tty : Bool) : Int32
     0
+  end
+
+  def docker(host : String) : Hash(String, String?)
+    {} of String => String?
   end
 end
 

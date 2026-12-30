@@ -25,6 +25,10 @@ module Flint
       getter server : String?
       getter username : String?
       getter password : SecretName?
+
+      def direct? : Bool
+        mode == "direct"
+      end
     end
 
     struct SSH
@@ -96,6 +100,7 @@ module Flint
       getter context : String
       getter dockerfile : String
       getter platform : String?
+      getter host : String?
       getter args : Hash(String, String)
     end
 
@@ -170,6 +175,9 @@ module Flint
       end
       if registry.username.nil? != registry.password.nil?
         found << {"registry", "username and password go together"}
+      end
+      if registry.direct? && (registry.server || registry.username || registry.password)
+        found << {"registry", "mode direct uses no registry: leave out server, username and password"}
       end
       found
     end
