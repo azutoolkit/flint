@@ -33,3 +33,32 @@ It keeps files that exist, so a `Dockerfile` from `azu new --docker` stays as it
 - **The visitor's address.** `TRUSTED_PROXIES` makes the app believe Caddy about the address and about `https`.
 - **Time to finish.** `drain_timeout` is 40 seconds, longer than the 30 that Azu gives open requests. Azu closes its
   WebSockets with a close frame at the start of that time, and clients connect again, to the new release.
+
+## Deployments in the dashboard
+
+`flint/dev` adds a tab **Deployments** to `/dev-dashboard`: the newest deploy with every step on every server, its output,
+and all deploys made from this directory. A deploy that waits at the canary gate has the buttons **Promote** and
+**Abort**, one that stopped has **Go on**, and an older release has **Serve it again**.
+
+```yaml
+# shard.yml
+dependencies:
+  flint:
+    github: azutoolkit/flint
+```
+
+```crystal
+# src/blog.cr, after require "azu/dev"
+require "flint/dev"
+```
+
+- It reads and does everything through the `flint` program, which has to be on the `PATH`, or named by the variable
+  `FLINT`. So a button has the locks and checks of the command line, and the app links nothing more.
+- Only a browser on the same machine can press a button, as with every other action of the dashboard. Nothing of it runs
+  outside development.
+- **Your development settings do not reach a deploy.** The app has loaded `.env`, and flint takes a secret from its
+  environment first. So a button passes on only `PATH`, `HOME`, the SSH agent, Docker's and the proxy's variables. Keep
+  the secrets in `.flint/secrets.env` or behind `secrets.command`; one that is only in your shell is reported as missing.
+- Under `azu dev` the same is in the terminal, in the view **Deployments** (`P`).
+- When `azu dev` builds the app anew it also stops a flint that a button started. That deploy stops between two steps:
+  **Go on** finishes it.

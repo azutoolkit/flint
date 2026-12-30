@@ -4,9 +4,17 @@ shards:
     git: https://github.com/crystal-ameba/ameba.git
     version: 1.7.1
 
+  azu:
+    git: https://github.com/azutoolkit/azu.git
+    version: 1.30.8+git.commit.25ca092957cc5aceb43309619179dc43a8c888b0
+
   cql:
     git: https://github.com/azutoolkit/cql.git
     version: 1.2.14
+
+  crinja:
+    git: https://github.com/straight-shoota/crinja.git
+    version: 0.9.0
 
   db:
     git: https://github.com/crystal-lang/crystal-db.git
@@ -19,6 +27,10 @@ shards:
   redis:
     git: https://github.com/stefanwille/crystal-redis.git
     version: 2.9.1
+
+  schema:
+    git: https://github.com/azutoolkit/schema.git
+    version: 0.2.9
 
   sqlite3:
     git: https://github.com/crystal-lang/crystal-sqlite3.git

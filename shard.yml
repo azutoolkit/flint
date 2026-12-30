@@ -22,6 +22,10 @@ dependencies:
     version: ~> 0.24.0
 
 development_dependencies:
+  # For the specs of `flint/dev`. The commit adds `Azu::Dev.panel`; take the first release that has it instead.
+  azu:
+    github: azutoolkit/azu
+    commit: 25ca092957cc5aceb43309619179dc43a8c888b0
   ameba:
     github: crystal-ameba/ameba
     version: ~> 1.7.0

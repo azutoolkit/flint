@@ -10,6 +10,8 @@
 - `flint status`, `flint lock`, `flint config` with a JSON Schema for editors, and `--json` on every command.
 - `flint init` writes a `deploy.yml`. With `--azu` it prepares an app made with `azu new`: a Dockerfile, and an image that
   runs its own migrations and jobs.
+- `require "flint/dev"` adds a Deployments tab to an Azu app's `/dev-dashboard`, with buttons to promote, abort, go on and
+  roll back, and sends the same to `azu dev`.
 - `flint history` shows the deploys made from this directory, or one with its steps and output, without asking a host.
 - `flint logs` shows what the containers of every host print, and `--follow` goes on through a deploy.
 - `flint exec` runs a program in a running container.
