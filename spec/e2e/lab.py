@@ -43,9 +43,19 @@ def start_host(name, image="flint-e2e-host", preload=True):
         load_caddy(name)
 
 
+def load(name, *images):
+    """Brings images of this machine to a server, so the servers need no way to Docker Hub."""
+    for image in images:
+        # An image that was only built from is not in the list, and cannot be saved.
+        if not sh("docker", "image", "ls", "-q", image):
+            sh("docker", "pull", "-q", image)
+    done = subprocess.run(f"set -o pipefail; docker save {' '.join(images)} | docker exec -i {name} docker load", shell=True, executable="/bin/bash",
+                          capture_output=True, text=True)
+    assert done.returncode == 0, f"{' '.join(images)} to {name}: {done.stderr}"
+
+
 def load_caddy(name):
-    """The proxy's image comes from here, so the servers need no way to Docker Hub."""
-    subprocess.run(f"docker save {CADDY} | docker exec -i {name} docker load", shell=True, check=True, capture_output=True)
+    load(name, CADDY)
 
 
 def ssh_config(names=HOSTS, file="ssh_config"):

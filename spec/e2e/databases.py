@@ -38,12 +38,6 @@ def sqlite(app, sql):
     return app.flint("exec", "--", "python", "-c", code)["stdout"].strip()
 
 
-def load(*images):
-    for image in images:
-        sh("docker", "image", "inspect", image, check=False) or sh("docker", "pull", "-q", image)
-    subprocess.run(f"docker save {' '.join(images)} | docker exec -i {A} docker load", shell=True, check=True, capture_output=True)
-
-
 def equal(found, wanted, what=""):
     assert found == wanted, f"{what}: {found!r} is not {wanted!r}"
 
@@ -52,7 +46,7 @@ def databases():
     sh("docker", "run", "--detach", "--network", lab.NETWORK, "--name", BUCKET, "--label", "flint-e2e=1", IMAGES[3],
        "serve", "s3", "--addr", ":8080", "--auth-key", "key-of-the-bucket,secret-of-the-bucket", "/tmp/s3")
     sh("docker", "exec", BUCKET, "mkdir", "-p", "/tmp/s3/backups")
-    load(*IMAGES)
+    lab.load(A, *IMAGES)
     app = App("keep", hosts=[A], worker=False)
     file = app.dir / "deploy.yml"
     file.write_text(file.read_text() + settings())
@@ -162,7 +156,7 @@ def databases():
 
 def a_snapshot_before_a_migration():
     """A deploy that fails puts the database back when deploy.yml says so, and else leaves it to a person."""
-    load(IMAGES[2])
+    lab.load(A, IMAGES[2])
     app = App("snap", hosts=[A], worker=False)
     file = app.dir / "deploy.yml"
     text = file.read_text() + f"""

@@ -37,7 +37,8 @@ It does nothing outside a container that Flint started. There it counts what Azu
 every two seconds to a file in the container's memory. It opens no port, and only who can log in to the server can read it.
 
 - **No address, parameter, SQL statement or error message is in it.** A route is shown as it is written in the source
-  (`GET /orders/:id`). To see a slow statement, read the app's log: Azu warns about each one over `database.slow_query_ms`.
+  (`GET /orders/:id`). To see a slow statement, give
+  the app `AZU_DB_INSTRUMENT: "true"` for a while: Azu then logs each one over `database.slow_query_ms`.
 - Queries need `azu/cql`, and jobs `azu/joobq`. Jobs are counted in the container that runs them.
 - A percentile is up to a fifth too high: the app keeps counts, not every duration.
 - Requests for static files, and those that no route answers, are not in the list of routes.

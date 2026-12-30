@@ -24,8 +24,20 @@ module Flint::Monitor
 
     def listen : Nil
       Azu::Instrumentation.on_response { |event| request(event.method, event.route_pattern, event.status, event.duration) }
-      Azu::Instrumentation.on_query { |query| query(query.duration_ms, query.error?) }
+      listen_to_queries
       Azu::Instrumentation.on_job { |job| job(job.queue, job.state, job.duration_ms) }
+    end
+
+    # Azu keeps statements in development only, so in production CQL itself is asked: how long, and whether it failed.
+    # When everything is loaded, as the app may require CQL after this file.
+    macro finished
+      private def listen_to_queries : Nil
+        {% if @top_level.has_constant?("CQL") && @top_level.constant("CQL").has_constant?("Telemetry") %}
+          ::CQL::Telemetry.subscribe("flint.monitor") { |event| query(event.duration.total_milliseconds, !event.error.nil?) }
+        {% else %}
+          Azu::Instrumentation.on_query { |query| query(query.duration_ms, query.error?) }
+        {% end %}
+      end
     end
 
     def request(method : String, pattern : String?, status : Int32, duration : Time::Span) : Nil

@@ -275,7 +275,7 @@ def without_a_registry():
 
 def a_builder():
     """Host B builds: this machine never has the image, and B sends nothing to itself."""
-    subprocess.run(f"docker save python:3-alpine | docker exec -i {B} docker load", shell=True, check=True, capture_output=True)
+    lab.load(B, "python:3-alpine")
     app = App("built", registry="{ mode: direct }", builder=f"{{ host: {B} }}")
     first = app.deploy()["release"]
     equal(app.live(), [first] * 2)

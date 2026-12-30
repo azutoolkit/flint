@@ -82,6 +82,14 @@ describe Flint::Monitor::Meter do
   end
 end
 
+private def failing_statement(file : String, sql : String) : Nil
+  schema = CQL::Schema.define(:monitored, "sqlite3://#{file}", CQL::Adapter::SQLite) do
+    table(:x) { primary :id, Int64 }
+  end
+  schema.exec(sql)
+rescue
+end
+
 describe Flint::Monitor::Recorder do
   it "hears what Azu reports, and writes no address, statement or parameter" do
     recorder do |recorder, file|
@@ -89,7 +97,10 @@ describe Flint::Monitor::Recorder do
         recorder.listen
         Azu::Instrumentation.report_response(Azu::Instrumentation::RequestEvent.new("GET", "/orders/:id", "/orders/7?token=hunter2", 500, 12.milliseconds, nil))
         Azu::Instrumentation.report_response(Azu::Instrumentation::RequestEvent.new("GET", nil, "/wp-admin", 404, 1.millisecond, nil))
-        Azu::QueryStore.instance.record_query("select * from users where email = 'ada@example.com'", ["hunter2"], 80.0, 1_i64, nil, nil, nil, nil, nil, nil, nil, 0_u64)
+        # CQL itself, as Azu keeps no statement outside development.
+        failing_statement("#{file}.db", "select * from users where email = 'ada@example.com'")
+        CQL::Telemetry.unsubscribe("flint.monitor")
+        recorder.query(80.0, false)
         Azu::JobStore.instance.record("1", "mail", "failed", "SendMail", nil, 5.0, "no such user ada@example.com")
         Azu::JobStore.instance.record("2", "mail", "enqueued")
       end
@@ -102,7 +113,8 @@ describe Flint::Monitor::Recorder do
       requests = found.requests.should_not be_nil
       {requests.total, requests.errors}.should eq({2, 1})
       found.routes.map(&.route).should eq ["GET /orders/:id"]
-      found.database.try(&.slow).should eq 1
+      database = found.database.should_not be_nil
+      {database.rate.total, database.rate.errors, database.slow}.should eq({2, 1, 1})
       found.queues.map { |queue| {queue.name, queue.rate.total, queue.rate.errors} }.should eq [{"mail", 1, 1}]
       found.memory_bytes.should_not be_nil
     end

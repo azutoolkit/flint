@@ -93,6 +93,10 @@ module Flint
 
     # The route as Caddy has it and the server it is on, or nil.
     def find(host : String, service : String, canary : Bool = false) : {String, JSON::Any}?
+      patiently { look(host, service, canary) }
+    end
+
+    private def look(host : String, service : String, canary : Bool) : {String, JSON::Any}?
       code, text = request(host, "GET", "/config/apps/http/servers")
       raise Error.new("Caddy on #{host} does not answer (#{code}). Run `flint setup`") unless code == 200
       id = Caddy.route_id(service, canary)
@@ -105,16 +109,22 @@ module Flint
     # Makes the route on `server` what `route` says; nil removes it. Nothing is sent when it is so already.
     # An answer that was cut leaves open whether the change was made, so it starts over by looking.
     def set(host : String, service : String, canary : Bool, server : String, route : JSON::Any?) : Nil
-      (1..ATTEMPTS).each do |attempt|
-        return apply(host, service, canary, server, route)
+      patiently { apply(host, service, canary, server, route) }
+    end
+
+    private def patiently(& : -> T) : T forall T
+      attempt = 1
+      loop do
+        return yield
       rescue error : Unanswered
         raise error if attempt == ATTEMPTS
         sleep @pause * attempt * rand(0.5..1.5)
+        attempt += 1
       end
     end
 
     private def apply(host : String, service : String, canary : Bool, server : String, route : JSON::Any?) : Nil
-      found = find(host, service, canary)
+      found = look(host, service, canary)
       return if found.try(&.last) == route && (route.nil? || found.try(&.first) == server)
       id = "/id/#{Caddy.route_id(service, canary)}"
       if found && route && found.first == server
