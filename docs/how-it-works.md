@@ -1,0 +1,74 @@
+# How a deploy works
+
+## The steps
+
+| Step | Where | What | When a later step fails |
+| --- | --- | --- | --- |
+| `lock` | every host | nobody else deploys this service | unlock, last of all |
+| `build`, `push`, `pull` | here, then every host | the image, tagged with the release's id | nothing: the image is removed by the next deploy |
+| `boot` | web hosts | the new container, without traffic | remove it |
+| `migrate` | one host | your command, in the new image | the database stays as the migration left it |
+| `health` | web hosts | wait for a `200`, asked from the proxy's side | nothing to undo |
+| `canary-route`, `canary`, `gate` | web hosts | only with `canary_gate`: serve the release at `canary_host`, and wait for `flint promote` | take it away |
+| `route` | web hosts | tell the proxy about `proxy.host`, when it does not know it | put the old route back |
+| `swap` | web hosts | send everyone to the new release | send everyone back |
+| `roll-<role>` | that role's hosts | start the new container, see it stay up, stop the old | start the old again |
+| | | **The release is live. From here on nothing is undone** | |
+| `drain` | every host | stop the old containers, with `drain_timeout` to finish | |
+| `prune` | every host | keep `retain_releases` older releases, remove the rest | |
+| `unlock` | every host | | |
+
+The old web containers run until everything that can fail is behind, so going back is as quick as going forward.
+
+## Why no request is lost
+
+Caddy looks the address of the app up in a small file for every request. The swap replaces that file with a rename, and
+the next request goes to the new release. Requests and WebSockets that are open stay where they are.
+
+Changing Caddy's configuration would be the usual way, and it reloads the server. Measured under load, 40 such changes
+lost 20 requests, and 43 file swaps lost none. So Flint changes the configuration only when a route itself changes,
+which is on the first deploy of a service, and when `proxy` does.
+
+For the old release to finish its work, the app has to stop accepting, finish and exit on `SIGTERM`, in less than
+`drain_timeout`. Azu does, within its `SHUTDOWN_TIMEOUT` (30 seconds unless set).
+
+## The journal, and resuming
+
+Before a step runs, Flint writes "started" to `.flint/state.db`, and "done" after it. Each entry is copied to the first
+web host as well (`/var/lib/flint/services/<service>/sagas`).
+
+- **Flint is killed, or the laptop goes to sleep.** `flint deploy --resume ID` reads the journal and goes on. A step
+  that was started and has no result is run again; every step can be repeated. A migration goes on by itself on the
+  server, and the resumed deploy waits for the same one.
+- **A host cannot be reached.** The deploy stops there and can be resumed or aborted. During `swap` and `roll` it is
+  undone at once instead, so the hosts do not serve different releases.
+- **An undo fails.** Flint undoes what it can, keeps the lock, and names the hosts to look at. `--resume` tries the
+  rest again.
+
+Two flints cannot work on one deploy: the one that runs it says so on the server every 10 seconds, and another may take
+over once it was silent for 30.
+
+## Databases
+
+**A failed deploy does not undo a migration.** The old release serves until the swap and keeps writing, so going back
+to a snapshot would lose those writes. Write migrations that both releases can live with: add a column in one deploy,
+stop using the old one in the next, and drop it in a third. `flint rollback` does not touch the database either.
+
+A migration that fails ends the deploy before the new release gets traffic. On PostgreSQL, CQL runs migrations in a
+transaction, so a failed one leaves nothing behind. MySQL cannot do that for `CREATE` and `ALTER`.
+
+## On the servers
+
+Everything is in `/var/lib/flint`, and every container carries the label `flint.service`. Flint touches nothing else,
+so other containers can live next to it. Several services share the hosts and the proxy; each has its own lock.
+
+The proxy's admin interface has no password, so it is a socket that only the ssh user can open, not a port.
+
+## Limits
+
+- **TLS by itself needs a single web host.** With several, put a load balancer that has the certificate in front, and
+  set `tls: { mode: off }`.
+- **A host that you take out of `deploy.yml` is not cleaned up.** Its containers run on until you stop them:
+  `docker rm -f $(docker ps -aq --filter label=flint.service=shop)` on that host.
+- All hosts of a service have one architecture.
+- An image name that several services share is fine; a service name is not: it is what keeps them apart on a host.

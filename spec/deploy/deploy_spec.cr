@@ -1,0 +1,211 @@
+require "../spec_helper"
+require "../support/fake_hosts"
+
+FULL = <<-YAML
+  service: shop
+  image: ghcr.io/acme/shop
+  registry: { server: ghcr.io, username: acme, password: { secret: REGISTRY_TOKEN } }
+  roles:
+    web: { hosts: [web1, web2], port: 4000 }
+    worker: { hosts: [web1], command: [./shop, worker] }
+  proxy: { host: shop.example.com, tls: { mode: off } }
+  env:
+    clear: { GREETING: "it's $(reboot); `reboot`" }
+    secret: [DATABASE_URL]
+  migrate: { command: [./shop, "db:migrate"] }
+  YAML
+
+SECRET = "postgres://correct-horse-battery"
+
+private def checkout(yaml : String = FULL, &)
+  with_dir do |dir|
+    File.write(File.join(dir, "deploy.yml"), yaml)
+    Dir.mkdir(File.join(dir, ".flint"))
+    File.write(File.join(dir, ".flint", "secrets.env"), "DATABASE_URL=#{SECRET}\nREGISTRY_TOKEN=token-staple-9\n")
+    File.write(File.join(dir, ".dockerignore"), ".flint\n")
+    yield dir
+  end
+end
+
+private def plan(yaml : String = FULL) : Flint::Plan
+  Flint::Plan.new(id: "261229-120000-abcd", kind: Flint::Plan::Kind::Deploy, release: "261229-120000-abcd", version: "abc123",
+    by: "ada@laptop", platform: "linux/amd64", config: Flint::Config.parse(yaml))
+end
+
+private def context(hosts : FakeHosts, dir : String, plan : Flint::Plan = plan) : Flint::Context
+  Flint::Context.new(plan, hosts, Flint::Secrets.new(plan.config.secrets, {} of String => String, dir), dir)
+end
+
+SILENT = ->(_line : String) { }
+
+describe "flint deploy" do
+  it "plans without changing anything" do
+    checkout do |dir|
+      hosts = FakeHosts.new
+      code, output, _ = run_on(hosts, dir, "deploy", "--plan", "--json")
+      code.should eq 0
+      document = JSON.parse(output)
+      document["steps"].as_a.map(&.["id"].as_s).should eq %w[lock build push pull boot migrate health route swap roll-worker drain prune unlock]
+      document["steps"].as_a.reject(&.["after_commit"].as_bool).last["id"].should eq "roll-worker"
+      hosts.scripts.uniq.size.should eq 1
+      output.should_not contain "correct-horse"
+      Dir.exists?(File.join(dir, ".flint", "state.db")).should be_false
+    end
+  end
+
+  it "puts the gate between the canary and the swap" do
+    checkout(FULL + "\ndeploy: { canary_gate: true }\n") do |dir|
+      _, output, _ = run_on(FakeHosts.new, dir, "deploy", "--plan", "--json")
+      JSON.parse(output)["steps"].as_a.map(&.["id"].as_s)[6, 6].should eq %w[health canary-route canary gate route swap]
+    end
+  end
+
+  {
+    "a host that is not set up"      => {"web2", "arch x86_64\nuser 0:0\ncurl yes\ndocker \ncaddy ", "web2 lacks Docker"},
+    "a lock"                         => {"web2", FakeHosts::READY + "\nlock 261229-110000-aaaa bob@ci", "locked on web2 by 261229-110000-aaaa bob@ci"},
+    "hosts of two architectures"     => {"web2", FakeHosts::READY.sub("x86_64", "aarch64"), "different architectures"},
+    "an architecture without images" => {"web1", FakeHosts::READY.sub("x86_64", "riscv64"), "web1 is a riscv64 machine"},
+  }.each do |what, (host, facts, message)|
+    it "refuses #{what} before it does anything" do
+      checkout do |dir|
+        hosts = FakeHosts.new
+        hosts.facts[host] = facts
+        code, _, err = run_on(hosts, dir, "deploy")
+        code.should eq 1
+        err.should contain message
+        hosts.scripts.uniq.size.should eq 1
+      end
+    end
+  end
+
+  it "asks for every missing secret at once, before it does anything" do
+    checkout do |dir|
+      File.write(File.join(dir, ".flint", "secrets.env"), "")
+      hosts = FakeHosts.new
+      code, _, err = run_on(hosts, dir, "deploy")
+      code.should eq 1
+      err.should contain "DATABASE_URL, REGISTRY_TOKEN"
+      hosts.scripts.uniq.size.should eq 1
+    end
+  end
+
+  it "refuses changes that are not committed, unless told" do
+    checkout do |dir|
+      Process.run("git", ["init", "-q", dir])
+      File.write(File.join(dir, ".gitignore"), ".flint\n")
+      Process.run("sh", ["-c", "git -C \"$1\" add . && git -C \"$1\" -c user.name=a -c user.email=a@example.com commit -qm one", "sh", dir])
+      run_on(FakeHosts.new, dir, "deploy", "--plan")[0].should eq 0
+      File.write(File.join(dir, "new.txt"), "")
+      code, _, err = run_on(FakeHosts.new, dir, "deploy", "--plan")
+      {code, err.includes?("--dirty")}.should eq({1, true})
+      run_on(FakeHosts.new, dir, "deploy", "--plan", "--dirty")[1].should contain "with uncommitted changes"
+    end
+  end
+end
+
+describe Flint::Workdir do
+  it "refuses secrets that are in git" do
+    checkout do |dir|
+      Process.run("sh", ["-c", "cd \"$1\" && git init -q && git add .", "sh", dir])
+      code, _, err = run_on(FakeHosts.new, dir, "deploy")
+      code.should eq 1
+      err.should contain ".flint/secrets.env is in git"
+    end
+  end
+
+  builder = Flint::Config.parse(FULL).builder
+
+  it "refuses to build an image that could hold the secrets" do
+    with_dir do |dir|
+      file = File.join(dir, ".dockerignore")
+      expect_raises(Flint::Error, "add a line `.flint` to .dockerignore") { Flint::Workdir.check_image(dir, builder) }
+      File.write(file, "lib\n.flint-old\n")
+      expect_raises(Flint::Error, "add a line") { Flint::Workdir.check_image(dir, builder) }
+      [".flint", "/.flint/", "**/.flint", "*\n!src"].each do |lines|
+        File.write(file, lines)
+        Flint::Workdir.check_image(dir, builder)
+      end
+      File.write("#{dir}/Dockerfile.dockerignore", "lib")
+      expect_raises(Flint::Error, "to Dockerfile.dockerignore") { Flint::Workdir.check_image(dir, builder) }
+    end
+  end
+
+  it "has nothing to say about a context without it" do
+    with_dir { |dir| Flint::Workdir.check_image(dir, Flint::Config.parse(FULL + "\nbuilder: { context: app }").builder) }
+  end
+end
+
+describe Flint::Steps do
+  it "keeps secrets out of every command line, and hands other values over as they are" do
+    checkout do |dir|
+      hosts = FakeHosts.new
+      hosts.answers["docker login"] = Flint::Result.new(0, "", "")
+      Flint::Steps.for(context(hosts, dir)).each do |step|
+        next if step.targets == [Flint::Saga::Step::LOCAL]
+        step.targets.each { |host| step.run(host, SILENT) }
+      end
+      lines = hosts.sent.map(&.command.to_shell)
+      lines.join.should_not match(/correct-horse|token-staple/)
+      boot = hosts.sent.find! { |sent| sent.command.argv.includes?("shop-web-261229-120000-abcd") && sent.command.argv.includes?("--detach") == false && !sent.command.input.to_s.empty? }
+      Base64.decode_string(boot.command.input.to_s.split(' ').last).should eq SECRET
+      boot.command.argv.should contain "GREETING=it's $(reboot); `reboot`"
+      Process.parse_arguments(boot.command.to_shell).should eq boot.command.argv
+    end
+  end
+
+  it "takes secrets out of what a container prints" do
+    checkout do |dir|
+      context(FakeHosts.new, dir).redact("connecting to #{SECRET}!").should eq "connecting to [secret DATABASE_URL]!"
+    end
+  end
+end
+
+describe Flint::Caddy do
+  it "sends a route only when it differs" do
+    config = Flint::Config.parse(FULL)
+    route = Flint::Caddy.route(config, config.proxy || raise("no proxy"))
+    hosts = FakeHosts.new
+    hosts.answers["--unix-socket"] = Flint::Result.new(0, "200\n" + {https: {routes: [] of String}, http: {routes: [route]}}.to_json, "")
+    Flint::Caddy.new(hosts).set("web1", "shop", false, "http", route)
+    hosts.sent.map(&.command.argv[5]).should eq %w[GET]
+    hosts.sent.clear
+    Flint::Caddy.new(hosts).set("web1", "shop", false, "https", route)
+    hosts.sent.map(&.command.argv[5]).should eq %w[GET DELETE POST]
+  end
+end
+
+describe "flint setup" do
+  bare = "arch x86_64\nuser 1000:1000\ndocker \ncaddy "
+
+  it "says what it would do, and does nothing without a yes" do
+    checkout do |dir|
+      hosts = FakeHosts.new
+      hosts.facts["web1"] = bare
+      hosts.answers["os-release"] = Flint::Result.new(0, "admin yes\nsystem ubuntu debian\nname Ubuntu 24.04\nlogin deploy\n", "")
+      code, _, err = run_on(hosts, dir, "setup")
+      code.should eq 2
+      err.should contain "web1: install Docker (Ubuntu 24.04)"
+      hosts.scripts.any?(&.includes?("apt-get install")).should be_false
+      run_on(hosts, dir, "setup", "--yes")[0].should eq 0
+      hosts.scripts.any?(&.includes?("apt-get install")).should be_true
+    end
+  end
+
+  {
+    "no sudo"                   => {"system debian\nlogin deploy", "no sudo without a password"},
+    "a system it does not know" => {"admin yes\nsystem gentoo\nname Gentoo\nlogin root", "install Docker by hand"},
+    "a port that is taken"      => {"admin yes\nsystem debian\nlogin root\ntaken 0.0.0.0:80", "something else listens on 0.0.0.0:80"},
+  }.each do |what, (answer, message)|
+    it "stops at #{what} before it changes anything" do
+      checkout do |dir|
+        hosts = FakeHosts.new
+        hosts.facts["web1"] = bare
+        hosts.answers["os-release"] = Flint::Result.new(0, answer, "")
+        code, _, err = run_on(hosts, dir, "setup", "--yes")
+        code.should eq 1
+        err.should contain message
+        hosts.scripts.uniq.size.should eq 2
+      end
+    end
+  end
+end

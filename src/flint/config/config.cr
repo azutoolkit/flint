@@ -1,0 +1,220 @@
+require "digest/sha256"
+require "./layout"
+
+module Flint
+  # deploy.yml, read and checked. It holds the names of secrets, never a value, so it can be printed and stored.
+  struct Config
+    include JSON::Serializable
+
+    class Invalid < Flint::Error
+      getter problems : Array(Problem)
+
+      def initialize(@problems : Array(Problem), origin : String)
+        super(problems.map { |problem| "#{origin}, #{problem}" }.join('\n'))
+      end
+    end
+
+    struct SecretName
+      include JSON::Serializable
+      getter secret : String
+    end
+
+    struct Registry
+      include JSON::Serializable
+      getter mode : String
+      getter server : String?
+      getter username : String?
+      getter password : SecretName?
+    end
+
+    struct SSH
+      include JSON::Serializable
+      getter user : String
+      getter port : Int32?
+      getter identity : String?
+      getter config : String?
+    end
+
+    struct Role
+      include JSON::Serializable
+      getter hosts : Array(String)
+      getter port : Int32?
+      getter command : Array(String)?
+    end
+
+    struct TLS
+      include JSON::Serializable
+      getter mode : String
+
+      def auto? : Bool
+        mode == "auto"
+      end
+    end
+
+    struct Proxy
+      include JSON::Serializable
+      getter role : String
+      getter host : String
+      @canary_host : String?
+      getter health : String
+      getter tls : TLS
+
+      def canary_host : String
+        @canary_host || "canary.#{host}"
+      end
+    end
+
+    struct Environment
+      include JSON::Serializable
+      getter clear : Hash(String, String)
+      getter secret : Array(String)
+    end
+
+    struct SecretSource
+      include JSON::Serializable
+      getter file : String
+      getter command : Array(String)
+    end
+
+    struct Migrate
+      include JSON::Serializable
+      getter command : Array(String)
+      getter role : String?
+    end
+
+    struct Rollout
+      include JSON::Serializable
+      getter? canary_gate : Bool
+      getter health_timeout : Int64
+      getter drain_timeout : Int64
+      getter retain_releases : Int32
+      getter parallel : Int32
+    end
+
+    struct Builder
+      include JSON::Serializable
+      getter context : String
+      getter dockerfile : String
+      getter platform : String?
+      getter args : Hash(String, String)
+    end
+
+    getter service : String
+    getter image : String
+    getter registry : Registry
+    getter ssh : SSH
+    protected setter ssh, deploy
+    getter roles : Hash(String, Role)
+    getter proxy : Proxy?
+    getter env : Environment
+    getter secrets : SecretSource
+    getter migrate : Migrate?
+    getter deploy : Rollout
+    getter builder : Builder
+
+    FILE = "deploy.yml"
+
+    def self.load(path : String = FILE) : Config
+      raise Error.new("There is no #{path} here. Run flint in the app's directory, or name the file with --config") unless File.file?(path)
+      parse(File.read(path), path)
+    end
+
+    def self.parse(source : String, origin : String = FILE) : Config
+      problems = [] of Problem
+      root = document(source, origin)
+      values = LAYOUT.read(root, "", problems)
+      raise Invalid.new(problems.sort_by(&.line), origin) unless problems.empty? && values
+      config = from_json(values.to_json)
+      config.conflicts.each { |path, message| problems << Problem.new(path, line_of(root, path), message) }
+      raise Invalid.new(problems, origin) unless problems.empty?
+      config
+    end
+
+    private def self.document(source : String, origin : String) : YAML::Nodes::Node
+      YAML::Nodes.parse(source).nodes.first? || raise Invalid.new([Problem.new("", 1, "the file is empty")], origin)
+    rescue ex : YAML::ParseException
+      raise Invalid.new([Problem.new("", ex.line_number.to_i, "not valid YAML: #{ex.message}")], origin)
+    end
+
+    # The line of the deepest key of `path` that the file has.
+    private def self.line_of(node : YAML::Nodes::Node, path : String) : Int32
+      line = node.start_line.to_i
+      path.split('.').each do |key|
+        break unless node.is_a?(YAML::Nodes::Mapping)
+        pair = node.nodes.each_slice(2).find { |(name, _)| name.as?(YAML::Nodes::Scalar).try(&.value) == key } || break
+        line = pair[0].start_line.to_i
+        node = pair[1]
+      end
+      line
+    end
+
+    # Secrets pass through the environment of the shell that starts the container.
+    RESERVED_ENV = /\A(?:PATH|HOME|SHELL|IFS|ENV|BASH_ENV|PS4|LD_.*|DOCKER_.*)\z/
+
+    # What the single values cannot show: settings that do not fit together, by path.
+    protected def conflicts : Array({String, String})
+      found = [] of {String, String}
+      proxy_conflicts(found)
+      if (role = migrate.try(&.role)) && !roles.has_key?(role)
+        found << {"migrate.role", "there is no role #{role}"}
+      end
+      if roles.has_key?("migrate")
+        found << {"roles.migrate", "the name migrate is Flint's own"}
+      end
+      (env.secret + env.clear.keys).each do |name|
+        found << {"env", "#{name} would change how docker itself runs on the host"} if name.matches?(RESERVED_ENV)
+      end
+      env.secret.each do |name|
+        found << {"env.secret", "#{name} is also in env.clear"} if env.clear.has_key?(name)
+      end
+      if registry.username.nil? != registry.password.nil?
+        found << {"registry", "username and password go together"}
+      end
+      found
+    end
+
+    private def proxy_conflicts(found : Array({String, String})) : Nil
+      return unless proxy = @proxy
+      unless role = roles[proxy.role]?
+        found << {"proxy.role", "there is no role #{proxy.role}"}
+        return
+      end
+      found << {"roles.#{proxy.role}", "the proxied role needs a port"} unless role.port
+      if role.hosts.size > 1 && proxy.tls.auto?
+        found << {"proxy.tls", "#{role.hosts.size} web hosts cannot each get the certificate of #{proxy.host}: use one host, or mode off behind a load balancer that has TLS"}
+      end
+      found << {"proxy.canary_host", "it is the same as host"} if proxy.canary_host == proxy.host
+    end
+
+    # Every host, in one order, so two deploys that lock several hosts cannot wait for each other.
+    def hosts : Array(String)
+      roles.values.flat_map(&.hosts).uniq!.sort!
+    end
+
+    # The hosts that get public traffic.
+    def web_hosts : Array(String)
+      proxy.try { |proxy| roles[proxy.role].hosts } || [] of String
+    end
+
+    # The host that keeps the copy of every saga's journal.
+    def primary : String
+      web_hosts.first? || roles.first_value.hosts.first
+    end
+
+    # This configuration, with the connection and the timing of another.
+    def with_rollout_of(other : Config) : Config
+      copy = self
+      copy.ssh, copy.deploy = other.ssh, other.deploy
+      copy
+    end
+
+    # The host the migrations run on.
+    def migrate_host : String
+      migrate.try(&.role).try { |role| roles[role].hosts.first } || primary
+    end
+
+    def digest : String
+      Digest::SHA256.hexdigest(to_json)
+    end
+  end
+end

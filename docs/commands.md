@@ -1,0 +1,35 @@
+# Commands
+
+| Command | |
+| --- | --- |
+| `flint setup [--yes] [--upgrade-proxy]` | Make the hosts ready |
+| `flint deploy [--plan] [--dirty] [--resume ID]` | Put the current commit live |
+| `flint rollback [RELEASE] [--plan]` | Put an older release live again; the one before when none is named |
+| `flint promote [ID]`, `flint abort [ID]` | Let the release at the canary gate through, or take it away. `abort` also undoes a deploy that was stopped |
+| `flint status` | What runs where, who holds the lock, the last deploys |
+| `flint lock [status\|release] [--yes]` | Show the lock, or remove one that was left behind |
+| `flint config [--schema]` | Check `deploy.yml` and show it with its defaults, or print its JSON Schema |
+| `flint version` | |
+
+`--config FILE` names another `deploy.yml`, such as one for staging. `--verbose` shows everything the steps print; it
+is also kept in `.flint/state.db`. `flint <command> --help` has the rest.
+
+## For scripts and agents
+
+- `--json` prints exactly one JSON document on stdout. Progress goes to stderr.
+- Exit codes: `0` done, `1` it ran and failed, `2` the call was wrong and nothing changed.
+- A command that asks a question ends with `2` when nobody is at a terminal. `--yes` answers it.
+- `flint commands` describes every command and option as JSON.
+
+`flint deploy --json` answers with `status`:
+
+| `status` | Exit code | |
+| --- | --- | --- |
+| `completed` | 0 | The release is live |
+| `waiting` | 0 | It waits at the canary gate, at `canary_url` |
+| `unfinished` | 0 | It is live, and tidying up is not finished: `--resume` |
+| `interrupted` | 1 | A host could not be reached: `--resume` or `abort` |
+| `undone` | 1 | It failed and was undone; `reason` says why |
+| `undo_incomplete` | 1 | It failed and `problems` says what could not be undone |
+
+A refusal before anything ran has `ok: false` and `error`.

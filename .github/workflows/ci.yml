@@ -1,0 +1,121 @@
+name: CI
+
+on:
+  push:
+    branches: [master, "vintage/landing/**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: specs (Crystal ${{ matrix.crystal }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # The floor in shard.yml, and what is newest.
+        crystal: ["1.22.1", "latest"]
+    container:
+      image: crystallang/crystal:${{ matrix.crystal }}
+    env:
+      # The image's binutils ld overflows on a binary with many Crystal symbols.
+      CC: cc -fuse-ld=lld
+    steps:
+      - uses: actions/checkout@v4
+      - run: apt-get update -q && apt-get install -yq lld libsqlite3-dev libyaml-dev git openssh-client
+      - run: shards install
+      - run: crystal tool format --check src spec
+        if: matrix.crystal == '1.22.1'
+      - run: crystal run lib/ameba/bin/ameba.cr -- src spec
+        if: matrix.crystal == '1.22.1'
+      - run: crystal spec
+
+  binary:
+    name: static binary
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: >-
+          docker run --rm -v "$PWD:/work" -w /work crystallang/crystal:1.22.3-alpine
+          sh -c "apk add --no-cache sqlite-static && scripts/build_release_binary.sh dist"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flint
+          path: dist/flint-linux-x86_64.tar.gz
+          retention-days: 1
+
+  e2e:
+    name: end to end
+    needs: binary
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: flint
+      - run: mkdir -p bin && tar -xzf flint-linux-x86_64.tar.gz -C bin flint
+      - run: docker build -t flint-e2e-host spec/e2e/host && docker build --build-arg DOCKER=no -t flint-e2e-bare spec/e2e/host
+      - run: python3 spec/e2e/run.py
+
+  # A tag vX.Y.Z is a release. It is pushed by a person, once CHANGELOG.md and the version in shard.yml say the same.
+  release-binary:
+    name: release binary (${{ matrix.asset }})
+    needs: [test, e2e]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        include:
+          - { asset: flint-linux-x86_64, runner: ubuntu-latest }
+          - { asset: flint-linux-arm64, runner: ubuntu-24.04-arm }
+          - { asset: flint-darwin-arm64, runner: macos-15 }
+          - { asset: flint-darwin-x86_64, runner: macos-15-intel }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build (Linux)
+        if: runner.os == 'Linux'
+        run: >-
+          docker run --rm -v "$PWD:/work" -w /work crystallang/crystal:1.22.3-alpine
+          sh -c "apk add --no-cache sqlite-static && scripts/build_release_binary.sh dist ${GITHUB_REF_NAME#v}"
+      - name: Build (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          archive=crystal-1.22.3-1-darwin-universal.tar.gz
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$archive" "https://github.com/crystal-lang/crystal/releases/download/1.22.3/$archive"
+          echo "a37341e3caca06790bd89447e0c264d9f0d9824e0eae050e35bdebb027796433  $RUNNER_TEMP/$archive" | shasum -a 256 -c -
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP"
+          export PATH="$RUNNER_TEMP/crystal-1.22.3-1/bin:$RUNNER_TEMP/crystal-1.22.3-1/embedded/bin:$PATH"
+          scripts/build_release_binary.sh dist "${GITHUB_REF_NAME#v}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}.tar.gz
+          if-no-files-found: error
+
+  publish:
+    needs: release-binary
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd dist && sha256sum -- *.tar.gz > SHA256SUMS)
+          awk -v heading="## v${GITHUB_REF_NAME#v}" '$0 == heading {on = 1; next} /^## / {on = 0} on' CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md dist/*

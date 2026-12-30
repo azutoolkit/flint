@@ -1,0 +1,8 @@
+/lib/
+/bin/
+/.shards/
+/dist/
+.flint/
+*.dwarf
+__pycache__/
+.DS_Store

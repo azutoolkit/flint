@@ -1,0 +1,104 @@
+require "./names"
+require "../ssh/transport"
+
+module Flint
+  # The proxy in front of the web containers: one Caddy per host, shared by every service on it.
+  #
+  # Its configuration changes only when a route does. A release is swapped without touching it: Caddy looks the upstream
+  # up in a file for each request, and the file is replaced with a rename. A configuration change makes Caddy reload,
+  # and measured under load a reload drops a request now and then, and cuts WebSockets; the rename does neither.
+  class Caddy
+    # The admin API has no login, so it listens on a socket only the deploying user can open.
+    SOCKET = "#{Names::ROOT}/caddy/run/admin.sock"
+    IMAGE  = "caddy:2.11-alpine"
+
+    PRIVATE = %w[10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 127.0.0.0/8 fd00::/8 ::1/128]
+
+    # What Caddy starts with the first time; afterwards it resumes the configuration it had.
+    def self.boot_config : String
+      {
+        admin: {listen: "unix//run/flint/admin.sock|0600"},
+        apps:  {http: {
+          grace_period: "10s",
+          servers:      {
+            https: {listen: [":443"], routes: [] of String},
+            # Behind a load balancer that ends TLS, the app has to know the visitor's scheme and address.
+            http: {listen: [":80"], routes: [] of String, trusted_proxies: {source: "static", ranges: PRIVATE}},
+          },
+        }},
+      }.to_json
+    end
+
+    def self.server(config : Config) : String
+      config.proxy.try(&.tls.auto?) ? "https" : "http"
+    end
+
+    def self.route_id(service : String, canary : Bool = false) : String
+      "flint-#{service}#{"-canary" if canary}"
+    end
+
+    def self.route(config : Config, proxy : Config::Proxy, canary : Bool = false) : JSON::Any
+      file = File.basename(Names.upstream(config.service, canary))
+      JSON.parse({
+        "@id":    route_id(config.service, canary),
+        match:    [{host: [canary ? proxy.canary_host : proxy.host]}],
+        terminal: true,
+        handle:   [{
+          handler: "reverse_proxy",
+          # Without it a reload, for any service on the host, closes every WebSocket at once.
+          stream_close_delay: "#{config.deploy.drain_timeout}s",
+          upstreams:          [{dial: "{file./run/flint/upstreams/#{file}}"}],
+        }],
+      }.to_json)
+    end
+
+    # Prints the status code on the first line, then the body.
+    REQUEST = <<-'SH'
+      body=$(mktemp); trap 'rm -f "$body"' EXIT
+      if [ "$2" = GET ] || [ "$2" = DELETE ]; then
+        code=$(curl -sS --max-time 30 --unix-socket "$1" -X "$2" -o "$body" -w '%{http_code}' "http://localhost$3")
+      else
+        code=$(curl -sS --max-time 30 --unix-socket "$1" -X "$2" -o "$body" -w '%{http_code}' \
+          -H 'Content-Type: application/json' -H 'Expect:' --data-binary @- "http://localhost$3")
+      fi
+      echo "$code"; cat "$body"
+      SH
+
+    def initialize(@transport : Transport)
+    end
+
+    private def request(host : String, method : String, path : String, body : String? = nil) : {Int32, String}
+      answer = @transport.run!(host, Command.script(REQUEST, [SOCKET, method, path], body))
+      code, _, text = answer.partition('\n')
+      {code.to_i, text}
+    end
+
+    private def change(host : String, method : String, path : String, body : String? = nil) : Nil
+      code, text = request(host, method, path, body)
+      raise Error.new("Caddy on #{host} refused the route: #{text.strip}") unless code == 200
+    end
+
+    # The route as Caddy has it and the server it is on, or nil.
+    def find(host : String, service : String, canary : Bool = false) : {String, JSON::Any}?
+      code, text = request(host, "GET", "/config/apps/http/servers")
+      raise Error.new("Caddy on #{host} does not answer (#{code}). Run `flint setup`") unless code == 200
+      id = Caddy.route_id(service, canary)
+      JSON.parse(text).as_h.each do |server, settings|
+        settings["routes"]?.try(&.as_a?).try(&.each { |route| return {server, route} if route["@id"]? == id })
+      end
+      nil
+    end
+
+    # Makes the route on `server` what `route` says; nil removes it. Nothing is sent when it is so already.
+    def set(host : String, service : String, canary : Bool, server : String, route : JSON::Any?) : Nil
+      found = find(host, service, canary)
+      return if found.try(&.last) == route && (route.nil? || found.try(&.first) == server)
+      id = "/id/#{Caddy.route_id(service, canary)}"
+      if found && route && found.first == server
+        return change(host, "PATCH", id, route.to_json)
+      end
+      change(host, "DELETE", id) if found
+      change(host, "POST", "/config/apps/http/servers/#{server}/routes", route.to_json) if route
+    end
+  end
+end

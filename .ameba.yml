@@ -1,0 +1,6 @@
+# Flint's shell scripts are always in a raw heredoc, also those that have nothing to escape yet.
+Style/HeredocEscape:
+  Enabled: false
+
+Naming/BlockParameterName:
+  Enabled: false
