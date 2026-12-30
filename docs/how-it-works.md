@@ -23,7 +23,8 @@ The old web containers run until everything that can fail is behind, so going ba
 ## Why no request is lost
 
 Caddy looks the address of the app up in a small file for every request. The swap replaces that file with a rename, and
-the next request goes to the new release. Requests and WebSockets that are open stay where they are.
+the next request goes to the new release. Requests and WebSockets that are open stay where they are. A new route,
+of any service on the host, does make Caddy load its configuration again: WebSockets stay open for up to 24 hours after that.
 
 Changing Caddy's configuration would be the usual way, and it reloads the server. Measured under load, 40 such changes
 lost 20 requests, and 43 file swaps lost none. So Flint changes the configuration only when a route itself changes,

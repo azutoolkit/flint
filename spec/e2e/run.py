@@ -74,6 +74,22 @@ def nobody_notices():
     return f"{quick.count + slow.count} requests, none failed"
 
 
+def a_new_neighbour():
+    """Another service's first deploy changes Caddy's configuration, and an open WebSocket outlives it."""
+    app = App("resident", worker=False)
+    app.deploy()
+    old = websocket(app, A)
+    App("neighbour", worker=False).deploy()
+    # Longer than the drain_timeout of 10 seconds: Caddy used to close it then.
+    old.settimeout(15)
+    try:
+        raise AssertionError(f"the WebSocket got {old.recv(100)!r}")
+    except TimeoutError:
+        old.settimeout(60)
+    app.deploy()
+    equal(old.recv(100)[:4], b"\x88\x02\x03\xf4", "the close frame of the app's own")
+
+
 def failures_are_undone():
     app = App("undo")
     good = app.deploy()["release"]
@@ -279,7 +295,7 @@ def a_bare_server():
     equal(app.get(name), release)
 
 
-SCENARIOS = [nobody_notices, failures_are_undone, a_failed_swap_goes_back, killed_and_resumed, stopped_with_ctrl_c, canary_gate,
+SCENARIOS = [nobody_notices, a_new_neighbour, failures_are_undone, a_failed_swap_goes_back, killed_and_resumed, stopped_with_ctrl_c, canary_gate,
              two_at_once, logs_exec_and_volumes, a_volume_without_a_name, old_releases_go, https, a_bare_server]
 
 

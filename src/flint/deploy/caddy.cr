@@ -37,6 +37,10 @@ module Flint
       "flint-#{service}#{"-canary" if canary}"
     end
 
+    # How long a WebSocket stays when Caddy reloads, which a new route of any service on the host makes it do. It is long,
+    # as the app closes its own when its release goes; Caddy's part is only to forget what is left.
+    STREAMS = "24h"
+
     def self.route(config : Config, proxy : Config::Proxy, canary : Bool = false) : JSON::Any
       file = File.basename(Names.upstream(config.service, canary))
       JSON.parse({
@@ -44,9 +48,8 @@ module Flint
         match:    [{host: [canary ? proxy.canary_host : proxy.host]}],
         terminal: true,
         handle:   [{
-          handler: "reverse_proxy",
-          # Without it a reload, for any service on the host, closes every WebSocket at once.
-          stream_close_delay: "#{config.deploy.drain_timeout}s",
+          handler:            "reverse_proxy",
+          stream_close_delay: STREAMS,
           upstreams:          [{dial: "{file./run/flint/upstreams/#{file}}"}],
         }],
       }.to_json)

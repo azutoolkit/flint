@@ -17,3 +17,4 @@
 - `flint exec` runs a program in a running container.
 - `volumes` in `deploy.yml` keeps data across releases. An image that declares a `VOLUME` without one is refused.
 - A deploy no longer fails when another service changes the proxy's routes at the same moment.
+- An open WebSocket no longer closes when another service is deployed to the same server for the first time.
