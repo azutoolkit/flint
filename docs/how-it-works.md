@@ -83,6 +83,10 @@ The proxy's admin interface has no password, so it is a socket that only the ssh
 - **Certificates are on one server per service**: the web host, or with several the
   [`edge`](deploy-yml.md#several-web-hosts). Two servers that both answer for a name need a load balancer in front that
   has the certificate, and `tls: { mode: off }`.
+- **A new route can cost a request.** When Caddy reloads it closes a connection whose request it is reading in that
+  instant, without an answer. In a test with 1000 requests a second that was one request in every three reloads. It
+  happens when a service comes to a host, a host name changes, the first canary is shown, and when a
+  [preview](previews.md) comes or goes; it concerns every service on that host. An ordinary deploy reloads nothing.
 - **A host that you take out of `deploy.yml` is not cleaned up.** Its containers run on until you stop them:
   `docker rm -f $(docker ps -aq --filter label=flint.service=shop)` on that host.
 - All hosts of a service have one architecture.

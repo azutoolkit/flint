@@ -375,7 +375,7 @@ def a_bare_server():
     equal(app.get(name), release)
 
 
-SCENARIOS = [previews, agents, databases, a_snapshot_before_a_migration, nobody_notices, a_new_neighbour, failures_are_undone, a_failed_swap_goes_back, killed_and_resumed, stopped_with_ctrl_c, canary_gate,
+SCENARIOS = [previews, agents, databases, a_snapshot_before_a_migration, a_new_neighbour, failures_are_undone, a_failed_swap_goes_back, killed_and_resumed, stopped_with_ctrl_c, canary_gate,
              two_at_once, logs_exec_and_volumes, a_volume_without_a_name, without_a_registry, a_builder, old_releases_go, https, an_edge, a_bare_server]
 
 
@@ -401,15 +401,16 @@ def run(scenario):
 
 
 if __name__ == "__main__":
-    wanted = [scenario for scenario in [*SCENARIOS, the_proxy_comes_back] if not sys.argv[1:] or scenario.__name__ in sys.argv[1:]]
+    # The first deploy of another app makes Caddy reload, which can cost a request: the one that counts them has no company.
+    alone = [nobody_notices, the_proxy_comes_back]
+    wanted = [scenario for scenario in [*SCENARIOS, *alone] if not sys.argv[1:] or scenario.__name__ in sys.argv[1:]]
     if not os.environ.get("REUSE"):
         lab.up()
     try:
         App("setup").flint("setup", "--yes")
         with concurrent.futures.ThreadPoolExecutor(10) as pool:
-            passed = list(pool.map(run, [scenario for scenario in wanted if scenario is not the_proxy_comes_back]))
-        if the_proxy_comes_back in wanted:
-            passed.append(run(the_proxy_comes_back))
+            passed = list(pool.map(run, [scenario for scenario in wanted if scenario not in alone]))
+        passed += [run(scenario) for scenario in alone if scenario in wanted]
     finally:
         if not os.environ.get("KEEP"):
             lab.down()

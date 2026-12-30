@@ -67,6 +67,7 @@ create servers, and does not deploy to Kubernetes or to app platforms.
 - [Getting started](docs/getting-started.md)
 - [Deploying an Azu app](docs/azu.md)
 - [deploy.yml](docs/deploy-yml.md)
+- [Previews of pull requests](docs/previews.md), and [AI agents](docs/agents.md)
 - [Commands](docs/commands.md)
 - [How a deploy works](docs/how-it-works.md): the steps, what is undone, databases, limits
 

@@ -6,7 +6,8 @@ module Flint
   #
   # Its configuration changes only when a route does. A release is swapped without touching it: Caddy looks the upstream
   # up in a file for each request, and the file is replaced with a rename. A configuration change makes Caddy reload,
-  # and measured under load a reload drops a request now and then, and cuts WebSockets; the rename does neither.
+  # which cuts WebSockets and closes a connection whose request it reads in that instant (Go's `net/http` does so in a server
+  # that shuts down); the rename does neither.
   class Caddy
     # The admin API has no login, so it listens on a socket only the deploying user can open.
     SOCKET = "#{Names::ROOT}/caddy/run/admin.sock"

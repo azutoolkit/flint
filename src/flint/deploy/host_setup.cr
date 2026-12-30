@@ -59,6 +59,9 @@ module Flint
     NETWORK = %(docker network inspect "$1" >/dev/null 2>&1 || docker network create "$1" >/dev/null)
 
     # The proxy runs as the ssh user, so that user, and nobody else, can open its admin socket.
+    #
+    # When Caddy reloads it opens its ports anew. With `tcp_migrate_req` (Linux 5.14) the kernel hands over the connections
+    # that wait at the old ones; without it they are reset.
     PROXY = <<-'SH'
       dir=$1; image=$2
       mkdir -p "$dir/run/upstreams" "$dir/data" "$dir/config"
@@ -66,10 +69,12 @@ module Flint
       cat > "$dir/boot.json"
       docker image inspect "$image" >/dev/null 2>&1 || docker pull --quiet "$image"
       if docker container inspect flint-caddy >/dev/null 2>&1; then docker rm --force flint-caddy >/dev/null; fi
+      set --
+      [ ! -e /proc/sys/net/ipv4/tcp_migrate_req ] || set -- --sysctl net.ipv4.tcp_migrate_req=1
       docker run --detach --name flint-caddy --network flint-net --restart unless-stopped --user "$(id -u):$(id -g)" \
         --publish 80:80 --publish 443:443 --publish 443:443/udp --label flint.proxy=1 \
         --log-driver local --log-opt max-size=10m --log-opt max-file=5 \
-        --volume "$dir/run:/run/flint" --volume "$dir/data:/data" --volume "$dir/config:/config" --volume "$dir/boot.json:/etc/flint/boot.json:ro" \
+        --volume "$dir/run:/run/flint" --volume "$dir/data:/data" --volume "$dir/config:/config" --volume "$dir/boot.json:/etc/flint/boot.json:ro" "$@" \
         "$image" caddy run --config /etc/flint/boot.json --resume >/dev/null
       tries=0
       until curl -fsS -o /dev/null --unix-socket "$dir/run/admin.sock" http://localhost/config/ 2>/dev/null; do
