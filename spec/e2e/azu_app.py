@@ -69,9 +69,9 @@ def main():
     blog.page("/tags")
     assert blog.flint("logs", "web")["lines"], "no logs"
     [blog.page("/posts") for _ in range(20)]
-    app = lab.wait("the app's own numbers", lambda: next((found for found in [blog.flint("monitor")["hosts"][0]["containers"][0]["app"]] if found and found["requests"]["total"] > 20), None))
+    app = lab.wait("the app's own numbers", lambda: next((found for found in [blog.flint("monitor")["hosts"][0]["containers"][0]["app"]] if found and found["database"]["rate"]["total"] > 20), None))
     print(app)
-    assert any(route["route"] == "GET /posts" for route in app["routes"]) and app["database"]["rate"]["total"] > 20, app
+    assert any(route["route"] == "GET /posts" for route in app["routes"]) and app["requests"]["total"] > 20, app
     shown = blog.start("monitor", "--once").communicate(timeout=60)[0]
     assert "GET /posts" in shown and "outlives" not in shown, shown
     print(shown)
