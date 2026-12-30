@@ -13,17 +13,17 @@ resumed after a crash, and undone when a step fails.
 
 ## Install
 
-Take the archive for your system from the [releases](https://github.com/azutoolkit/flint/releases/latest): Linux or
-macOS, `x86_64` or `arm64`. On Linux with an Intel or AMD processor:
+On Linux, or macOS 15 and newer. The command takes the release for your system and processor, `x86_64` or `arm64`:
 
 ```bash
-curl -fsSLO https://github.com/azutoolkit/flint/releases/latest/download/flint-linux-x86_64.tar.gz
-tar -xzf flint-linux-x86_64.tar.gz flint
-sudo install flint /usr/local/bin/
+curl -fsSL "https://github.com/azutoolkit/flint/releases/latest/download/flint-$(uname -s | tr A-Z a-z)-$(uname -m | sed s/aarch64/arm64/).tar.gz" | tar -xz flint
+sudo mkdir -p /usr/local/bin && sudo install flint /usr/local/bin/
 flint version
 ```
 
-`SHA256SUMS`, next to the archives, has their checksums.
+By hand, take the archive from the [releases](https://github.com/azutoolkit/flint/releases/latest); `darwin` is macOS.
+`SHA256SUMS`, next to the archives, has their checksums. "The file could not be run" or "exec format error" means that
+the binary is for another system.
 
 ## Where to go
 

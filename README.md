@@ -33,8 +33,8 @@ Deploying shop 261229-234735-7e5z (commit ff45f596c674)
 
 ## Start
 
-1. Download the binary for your system from the [releases](https://github.com/azutoolkit/flint/releases) and put it on
-   your `PATH`, or build it with `shards build --production`.
+1. [Install the binary](docs/README.md#install) of the [release](https://github.com/azutoolkit/flint/releases) for your
+   system, or build it with `shards build --production`.
 2. Write a `deploy.yml` next to the app's `Dockerfile`:
 
    ```yaml
