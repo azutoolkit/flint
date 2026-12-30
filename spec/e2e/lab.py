@@ -131,7 +131,7 @@ roles:
 {roles}proxy: {{ host: {self.host}, tls: {{ mode: off }} }}
 env: {{ secret: [DATABASE_URL] }}
 migrate: {{ command: [python, server.py, migrate] }}
-deploy: {{ health_timeout: 8s, drain_timeout: 10s, retain_releases: 2{deploy} }}
+deploy: {{ health_timeout: 8s, settle_time: 3s, drain_timeout: 10s, retain_releases: 2{deploy} }}
 """)
         (self.dir / ".flint").mkdir()
         (self.dir / ".flint" / "secrets.env").write_text(f"DATABASE_URL={self.SECRET}\n")
