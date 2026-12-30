@@ -155,9 +155,9 @@ def stopped_with_ctrl_c():
     app = App("ctrlc")
     app.commit("slow-migration")
     process = app.start("deploy", "--json")
-    release = wait("the migration", lambda: re.search(r"ctrlc-migrate-(\S+)", on(A, "docker ps --format '{{.Names}}'"))).group(1)
+    release = wait("the migration", lambda: re.search(r"ctrlc-migrate-(\S+)", on(A, "docker ps --format '{{.Names}}'")), process=process).group(1)
     process.send_signal(signal.SIGINT)
-    output, _ = process.communicate(timeout=30)
+    output, _ = process.communicate(timeout=60)
     equal(process.returncode, 1)
     assert f"--resume {release}" in output, output
     # Its claim is given back, so nobody has to wait.

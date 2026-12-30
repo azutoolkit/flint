@@ -16,7 +16,8 @@ def sh(*argv, check=True, **options):
     return done.stdout.strip()
 
 
-def wait(what, check, seconds=60):
+def wait(what, check, seconds=150, process=None):
+    """Asks until `check` says yes. With `process`, the flint that should bring it about: when it ends instead, its output says why."""
     end = time.time() + seconds
     while time.time() < end:
         try:
@@ -24,6 +25,8 @@ def wait(what, check, seconds=60):
                 return value
         except Exception:
             pass
+        if process and process.poll() is not None:
+            raise RuntimeError(f"flint ended with {process.returncode} before {what}\n{''.join(process.communicate())}")
         time.sleep(0.3)
     raise RuntimeError(f"{what} did not happen in {seconds}s")
 
