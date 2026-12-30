@@ -15,7 +15,7 @@
 | `route` | web hosts | tell the proxy about `proxy.host`, when it does not know it | put the old route back |
 | `swap` | web hosts | send everyone to the new release | send everyone back |
 | `edge` | the server in front | only with `tls.mode: edge`: spread the traffic over the web hosts, when it does not yet | put the old route back |
-| `roll-<role>` | that role's hosts | start the new container, see it stay up for `settle_time`, stop the old | start the old again |
+| `roll-<role>` | that role's hosts | start the new container, see it stay up, stop the old | start the old again |
 | | | **The release is live. From here on nothing is undone** | |
 | `drain` | every host | stop the old containers, with `drain_timeout` to finish | |
 | `prune` | every host | keep `retain_releases` older releases, remove the rest | |

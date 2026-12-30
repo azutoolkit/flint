@@ -30,7 +30,6 @@ describe Flint::Config do
     config.env.clear.should eq({"VERSION" => "17.10", "DEBUG" => "true"})
     config.deploy.drain_timeout.should eq 120
     config.deploy.health_timeout.should eq 45
-    config.deploy.settle_time.should eq 15
   end
 
   it "survives being written to JSON and read back, which a frozen plan relies on" do

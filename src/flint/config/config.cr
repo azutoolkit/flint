@@ -107,7 +107,6 @@ module Flint
       include JSON::Serializable
       getter? canary_gate : Bool
       getter health_timeout : Int64
-      getter settle_time : Int64
       getter drain_timeout : Int64
       getter retain_releases : Int32
       getter parallel : Int32

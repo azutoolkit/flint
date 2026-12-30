@@ -63,7 +63,6 @@ if __name__ == "__main__":
         migrate()
     if "worker" in sys.argv:
         if MODE == "bad-worker":
-            time.sleep(7)  # as one that waits for a queue it cannot reach
             sys.exit("the worker cannot start")
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
         while True:

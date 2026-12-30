@@ -48,7 +48,6 @@ module Flint
       deploy = Record.new("How a release replaces the one before")
         .field("canary_gate", Flag.new("Wait for `flint promote` before the new release gets traffic"), default: "false")
         .field("health_timeout", Duration.new(1_i64..3600_i64, "How long a new release has to become healthy"), default: "60s")
-        .field("settle_time", Duration.new(1_i64..3600_i64, "How long a new container without public traffic has to stay up before the old one stops"), default: "15s")
         .field("drain_timeout", Duration.new(1_i64..3600_i64, "How long the old release has to finish its work after SIGTERM"), default: "30s")
         .field("retain_releases", Whole.new(1_i64..50_i64, "How many releases stay on the hosts to roll back to"), default: "3")
         .field("parallel", Whole.new(1_i64..100_i64, "How many hosts are worked on at once"), default: "10")
