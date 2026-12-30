@@ -165,21 +165,24 @@ module Flint
 
   # Replaces the containers of a role without public traffic: starts the new one, sees it stay up, stops the old ones.
   class RollRole < HostStep
-    # $1 the new container, $2 the seconds it must stay up. The old ones are written down before the first is stopped.
+    # $1 the new container, $2 the seconds it must stay up: one that cannot reach its queue may need a while to give up.
+    # The old ones are written down before the first is stopped.
     ROLL = <<-'SH'
       name=$1; stay=$2; file=$3; service=$4; role=$5; grace=$6
       [ -e "$file" ] || put "$file" "$(docker ps --filter "label=flint.service=$service" --filter "label=flint.role=$role" --format '{{.Names}}' | grep -vx "$name" || true)"
-      sleep "$stay"
-      state=$(docker container inspect --format '{{.State.Running}} {{.RestartCount}}' "$name")
-      [ "$state" = "true 0" ] || { echo "$name does not stay up:" >&2; docker logs --tail 20 "$name" >&2 2>&1; exit 1; }
+      end=$(($(date +%s) + stay))
+      while :; do
+        state=$(docker container inspect --format '{{.State.Running}} {{.RestartCount}}' "$name")
+        [ "$state" = "true 0" ] || { echo "$name does not stay up:" >&2; docker logs --tail 20 "$name" >&2 2>&1; exit 1; }
+        [ "$(date +%s)" -lt "$end" ] || break
+        sleep 1
+      done
       for old in $(cat "$file"); do docker stop --time "$grace" "$old" >/dev/null; done
       SH
 
     RESTORE = <<-'SH'
       if [ -e "$1" ]; then for old in $(cat "$1"); do docker start "$old" >/dev/null; done; fi
       SH
-
-    STAY = 5
 
     def initialize(context : Context, id : String, @role : String, @settings : Config::Role)
       super(context, id, @settings.hosts)
@@ -188,8 +191,8 @@ module Flint
 
     def run(target : String, log : Log) : Nil
       @boot.run(target, log)
-      drain = config.deploy.drain_timeout
-      script(target, ROLL, [container(@role), STAY.to_s, before, service, @role, drain.to_s], timeout: (drain * 4 + 60).seconds)
+      drain, settle = config.deploy.drain_timeout, config.deploy.settle_time
+      script(target, ROLL, [container(@role), settle.to_s, before, service, @role, drain.to_s], timeout: (drain * 4 + settle + 60).seconds)
     end
 
     private def before : String
@@ -206,7 +209,7 @@ module Flint
     end
 
     def effect : String
-      "start #{container(@role)}, then stop the old #{@role} containers"
+      "start #{container(@role)}, see it stay up for #{config.deploy.settle_time}s, then stop the old #{@role} containers"
     end
 
     def undo_effect : String?

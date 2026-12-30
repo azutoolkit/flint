@@ -97,6 +97,9 @@ def failures_are_undone():
     app = App("undo")
     good = app.deploy()["release"]
     before = {host: on(host, "docker ps -a --filter label=flint.service=undo --format '{{.Names}} {{.State}}' | sort") for host in HOSTS}
+    # On a busy machine a program needs a while to fail. The deploy goes on as soon as it did.
+    file = app.dir / "deploy.yml"
+    file.write_text(file.read_text().replace("settle_time: 3s", "settle_time: 60s"))
     for mode, step in {"sick": "health", "bad-migration": "migrate", "bad-worker": "roll-worker"}.items():
         outcome = app.deploy(mode, 1)
         equal((outcome["ok"], outcome["status"]), (False, "undone"), mode)
