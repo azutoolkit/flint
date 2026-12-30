@@ -1,4 +1,5 @@
 require "./host_command"
+require "../declared"
 
 module Flint::Commands
   class Deploy < SagaCommand
@@ -18,6 +19,7 @@ module Flint::Commands
       <<-TEXT
         Everything up to the moment a release is live is undone, newest step first, when something fails. A host that
         cannot be reached stops the deploy instead; --resume goes on where it stopped, also from another machine.
+        What an Azu app declares with `Azu.infrastructure` must have a place under env, or nothing starts.
         The database keeps what a migration did: write migrations the release before can live with.
         TEXT
     end
@@ -37,6 +39,7 @@ module Flint::Commands
       end
       Workdir.check_git(dir)
       Workdir.check_image(dir, config.builder)
+      Declared.read(dir).check(config, secrets)
       planner = Planner.new(config, transport)
       plan = planner.deploy(Git.read(dir), secrets, @dirty)
       planner.notes.each { |note| stderr.puts "note: #{note}" }

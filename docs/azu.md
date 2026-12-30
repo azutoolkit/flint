@@ -36,6 +36,32 @@ It keeps files that exist, so a `Dockerfile` from `azu new --docker` stays as it
 - **Time to finish.** `drain_timeout` is 40 seconds, longer than the 30 that Azu gives open requests. Azu closes its
   WebSockets with a close frame at the start of that time, and clients connect again, to the new release.
 
+## What the app declares
+
+An app can say in its code which databases, Redis servers and secrets it needs:
+
+```crystal
+Azu.infrastructure do
+  database :main, url: "DATABASE_URL", engine: :postgres
+  redis :jobs, url: "REDIS_URL"
+  secret "STRIPE_KEY"
+end
+```
+
+Flint reads that from the files under `src`, without compiling them.
+
+- **`flint init --azu`** writes a PostgreSQL and a Redis [accessory](accessories.md) on your server, with a daily backup,
+  and puts their passwords and the finished addresses into `.flint/secrets.env`. A SQLite database becomes a file in the
+  volume. MySQL, a database without `engine:` and other secrets are for you to fill in. Then the order is `flint setup`,
+  `flint accessory boot`, `flint deploy`.
+- **`flint deploy`** stops before it asks a server when a declared variable is neither under `env.clear` nor under
+  `env.secret`, or when the address in it is of another kind, such as `mysql://` for a PostgreSQL database.
+- **`flint dev`** starts what is declared on your own machine, under the variables the app reads, also before there is a
+  `deploy.yml`.
+
+Nothing is created besides containers on servers you have: no cloud database, no bucket, no server. What the declaration
+means to the app itself is in Azu's documentation, *Declared infrastructure*.
+
 ## Deployments in the dashboard
 
 `flint/dev` adds a tab **Deployments** to `/dev-dashboard`: the newest deploy with every step on every server, its output,

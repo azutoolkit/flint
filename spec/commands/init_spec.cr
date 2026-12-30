@@ -108,6 +108,38 @@ describe "flint init" do
     end
   end
 
+  it "gives what the app declares a place: an accessory with its own password, a file, or a secret to fill in" do
+    source = <<-CRYSTAL
+      Azu.infrastructure do
+        database :main_db, url: "MAIN_URL", engine: :postgres
+        database :local, url: "LOCAL_URL", engine: :sqlite
+        database :old, url: "OLD_URL", engine: :mysql
+        redis :jobs, url: "REDIS_URL"
+        secret "STRIPE_KEY"
+      end
+      CRYSTAL
+    project({"src/infrastructure.cr" => source}) do |dir|
+      _, output, _ = init(dir, "--azu", "--image", "localhost:5000/blog", "--server", "web1")
+      config = Flint::Config.load(File.join(dir, "deploy.yml"))
+      config.accessories.map { |name, one| {name, one.type, one.host, one.password.try(&.secret)} }.should eq [
+        {"maindb", "postgres", "web1", "MAINDB_PASSWORD"}, {"jobs", "redis", "web1", "JOBS_PASSWORD"},
+      ]
+      config.env.clear["LOCAL_URL"].should eq "sqlite3:///data/blog.db"
+      config.env.clear.has_key?("DATABASE_URL").should be_false
+      config.env.secret.should eq %w[CSRF_SECRET MAIL_API_KEY MAIN_URL OLD_URL REDIS_URL STRIPE_KEY]
+
+      values = Flint::EnvFile.parse(text(dir, ".flint/secrets.env"), "secrets.env")
+      values["MAIN_URL"].should eq "postgres://blog:#{values["MAINDB_PASSWORD"]}@blog-maindb:5432/blog"
+      values["REDIS_URL"].should eq "redis://:#{values["JOBS_PASSWORD"]}@blog-jobs:6379"
+      values["JOBS_PASSWORD"].should match /\A[0-9a-f]{48}\z/
+      output.should contain "Fill in MAIL_API_KEY, OLD_URL, STRIPE_KEY in"
+      output.should contain "flint accessory boot"
+      output.should_not contain values["MAINDB_PASSWORD"]
+      filled = values.merge({"OLD_URL" => "mysql://x", "STRIPE_KEY" => "x"})
+      Flint::Declared.read(dir).check(config, Flint::Secrets.new(config.secrets, filled))
+    end
+  end
+
   it "keeps the files that are there" do
     project({"Dockerfile" => "FROM mine\n", "src/server.cr" => %(require "./blog"\nrequire "./release_tasks"\nBlog.start\n)}) do |dir|
       init(dir, "--azu")

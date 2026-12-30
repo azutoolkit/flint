@@ -53,6 +53,21 @@ describe "flint deploy" do
     end
   end
 
+  it "asks no server when it lacks something the app declares" do
+    checkout do |dir|
+      Dir.mkdir(File.join(dir, "src"))
+      File.write(File.join(dir, "src", "shop.cr"), %(Azu.infrastructure do\n  database :main, url: "DATABASE_URL", engine: :postgres\n  secret "STRIPE_KEY"\nend\n))
+      hosts = FakeHosts.new
+      code, _, err = run_on(hosts, dir, "deploy", "--plan")
+      code.should eq 1
+      err.should contain "STRIPE_KEY (secret)"
+      hosts.sent.should be_empty
+      File.write(File.join(dir, "deploy.yml"), FULL.sub("[DATABASE_URL]", "[DATABASE_URL, STRIPE_KEY]"))
+      File.write(File.join(dir, ".flint", "secrets.env"), "DATABASE_URL=#{SECRET}\nREGISTRY_TOKEN=token-staple-9\nSTRIPE_KEY=sk\n")
+      run_on(hosts, dir, "deploy", "--plan")[0].should eq 0
+    end
+  end
+
   it "saves the database right before the migration, and puts it back when deploy.yml says so" do
     snapshot = FULL.sub(/migrate: .*/, <<-YAML)
       migrate: { command: [x], snapshot: db, on_failure: restore }
@@ -224,6 +239,8 @@ end
 private class CutOff < Flint::Transport
   getter asked = [] of String
   property routes = [] of JSON::Any
+  # How many looks at the configuration are cut.
+  property cut_looks = 0
 
   def initialize(@route : JSON::Any, @always = false)
   end
@@ -231,6 +248,10 @@ private class CutOff < Flint::Transport
   def run(host : String, command : Flint::Command, log : (String -> Nil)? = nil) : Flint::Result
     @asked << command.argv[5]
     return Flint::Result.new(0, "000\n", "curl: (52) Empty reply from server") if @always
+    if @asked.last == "GET" && @cut_looks > 0
+      @cut_looks -= 1
+      return Flint::Result.new(0, "000\n", "curl: (7) Failed to connect")
+    end
     return Flint::Result.new(0, "200\n" + {http: {routes: @routes}}.to_json, "") if @asked.last == "GET"
     @routes = [@route]
     Flint::Result.new(0, "000\n", "curl: (52) Empty reply from server")
@@ -258,6 +279,17 @@ describe Flint::Caddy do
     expect_raises(Flint::Caddy::Unanswered, "web1") do
       Flint::Caddy.new(CutOff.new(route, always: true), pause: Time::Span.zero).set("web1", "shop", false, "http", route)
     end
+  end
+
+  # A deploy looks at the route it replaces first, and another service's deploy may cut that answer too.
+  it "looks again when the answer to a look was cut" do
+    config = Flint::Config.parse(FULL)
+    route = Flint::Caddy.route(config, config.proxy || raise("no proxy"))
+    hosts = CutOff.new(route)
+    hosts.cut_looks = 3
+    hosts.routes = [route]
+    Flint::Caddy.new(hosts, pause: Time::Span.zero).find("web1", "shop").should eq({"http", route})
+    hosts.asked.size.should eq 4
   end
 
   it "sends a route only when it differs" do

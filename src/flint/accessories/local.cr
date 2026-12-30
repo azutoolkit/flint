@@ -1,6 +1,7 @@
 require "socket"
 require "./state"
 require "../ssh/exec"
+require "../declared"
 
 module Flint
   # Runs the scripts of a host on this machine.
@@ -47,8 +48,14 @@ module Flint
       fi
       SH
 
-    def initialize(@config : Config, @transport : Transport = LocalTransport.new)
+    @config : Config
+    # The variables the app declares, by accessory.
+    @declared : Hash(String, String)
+
+    def initialize(config : Config, @transport : Transport = LocalTransport.new, declared : Declared = Declared.new([] of Declared::Resource))
       @taken = [] of Int32
+      @config = declared.complete(config)
+      @declared = declared.served_by(@config).to_h { |resource, name| {name, resource.variable} }
     end
 
     # Those that run as a server. A SQLite file is the app's own business.
@@ -88,11 +95,15 @@ module Flint
       Accessory.for(name, config, @transport, Secrets.new(config.secrets, passwords)).as(ServerAccessory)
     end
 
-    # `DATABASE_URL` and `REDIS_URL`, as an Azu app reads them; `<NAME>_...` for the second of a kind.
+    # What the app declares. Otherwise `DATABASE_URL` and `REDIS_URL`, as an Azu app reads them; `<NAME>_...` for the
+    # second of a kind.
     private def variable(name : String) : String
-      type = @config.accessories[name].type
-      variable = type == "postgres" ? "DATABASE_URL" : "REDIS_URL"
-      names.find { |one| @config.accessories[one].type == type } == name ? variable : "#{name.upcase}_#{variable}"
+      @declared[name]? || begin
+        type = @config.accessories[name].type
+        variable = type == "postgres" ? "DATABASE_URL" : "REDIS_URL"
+        first = names.find { |one| @config.accessories[one].type == type && !@declared.has_key?(one) } == name
+        first && !@declared.values.includes?(variable) ? variable : "#{name.upcase}_#{variable}"
+      end
     end
 
     private def url(accessory : ServerAccessory) : String

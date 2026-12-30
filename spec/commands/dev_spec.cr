@@ -15,7 +15,7 @@ private FILE = <<-YAML
     files: { type: sqlite, host: web1, volume: files, file: x.db }
   YAML
 
-private def dev(hosts : FakeHosts, *args, ran : Array({Array(String), Hash(String, String)}) = [] of {Array(String), Hash(String, String)}) : {Int32, String, String}
+private def dev(hosts : FakeHosts, *args, ran : Array({Array(String), Hash(String, String)}) = [] of {Array(String), Hash(String, String)}, file yaml : String? = FILE, source : String? = nil) : {Int32, String, String}
   output, err = IO::Memory.new, IO::Memory.new
   cli = Flint::CLI.new(output, err)
   command = cli.commands.find!(&.name.== "dev").as(Flint::Commands::DevCommand)
@@ -23,7 +23,8 @@ private def dev(hosts : FakeHosts, *args, ran : Array({Array(String), Hash(Strin
   command.exec = ->(argv : Array(String), env : Hash(String, String)) { ran << {argv, env}; nil }
   with_dir do |dir|
     file = File.join(dir, "deploy.yml")
-    File.write(file, FILE)
+    yaml.try { |text| File.write(file, text) }
+    source.try { |text| Dir.mkdir(File.join(dir, "src")); File.write(File.join(dir, "src/app.cr"), text) }
     return {cli.run(["dev", "--config", file] + args.map(&.to_s).to_a), output.to_s, err.to_s}
   end
   raise "unreachable"
@@ -69,6 +70,15 @@ describe "flint dev" do
     output.should be_empty
     ran.first.first.should eq %w[azu dev --verbose]
     ran.first.last.has_key?("DATABASE_URL").should be_true
+  end
+
+  it "starts what the app declares, under the names it reads, also without a deploy.yml" do
+    source = %(Azu.infrastructure do\n  redis :queue, url: "QUEUE_URL"\n  redis :cache, url: "CACHE_URL"\n  database :main, url: "MAIN_URL", engine: :postgres\nend)
+    env = JSON.parse(dev(FakeHosts.new, "--json", source: source)[1])["env"].as_h
+    env.keys.should eq %w[MAIN_URL DATABASE_URL QUEUE_URL CACHE_URL]
+    env = JSON.parse(dev(FakeHosts.new, "--json", source: source, file: nil)[1])["env"].as_h
+    env.keys.should eq %w[QUEUE_URL CACHE_URL MAIN_URL]
+    dev(FakeHosts.new, file: nil)[2].should contain "There is no"
   end
 
   it "stops them" do

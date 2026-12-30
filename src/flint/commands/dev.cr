@@ -4,6 +4,7 @@ require "../accessories/local"
 module Flint::Commands
   class DevCommand < Base
     @stop = false
+    @declared = Declared.new([] of Declared::Resource)
     # Replaced in specs.
     property transport : Transport = LocalTransport.new
     property exec : Proc(Array(String), Hash(String, String), Nil) = ->(argv : Array(String), env : Hash(String, String)) do
@@ -16,7 +17,7 @@ module Flint::Commands
     end
 
     def summary : String
-      "Start the databases of deploy.yml on this machine, for development"
+      "Start the databases of the app on this machine, for development"
     end
 
     def arguments : String
@@ -29,6 +30,7 @@ module Flint::Commands
 
     def notes : String
       <<-TEXT
+        Those of deploy.yml, and what an Azu app declares with `Azu.infrastructure`; without a deploy.yml only the latter.
         The same versions and settings as on the server, with data of their own. Prints how the app reaches them, as
         NAME=value lines, or runs a program with that environment: `flint dev -- azu dev`. They run on until `--stop`,
         which keeps the data. Nothing outside this machine is asked or changed.
@@ -43,8 +45,20 @@ module Flint::Commands
     def execute : Nil
       raise UsageError.new("--json prints one document and runs no program") if json? && !positional.empty?
       raise UsageError.new("--stop runs no program") if @stop && !positional.empty?
-      local = LocalAccessories.new(config, transport)
+      @declared = Declared.read(dir)
+      local = LocalAccessories.new(config, transport, @declared)
       @stop ? stop(local) : start(local)
+    end
+
+    protected def config : Config
+      return super if File.file?(@config_path) || @declared.servers.empty?
+      service = File.basename(dir).downcase.gsub(/[^a-z0-9]+/, '-').strip('-')
+      service = "app-#{service}" unless service.matches?(/\A[a-z]/)
+      Config.parse(YAML.dump({service: service[0, 36].rstrip('-'), image: "x", roles: {web: {hosts: ["localhost"]}}}))
+    end
+
+    private def dir : String
+      File.dirname(File.expand_path(@config_path))
     end
 
     private def stop(local : LocalAccessories) : Nil
@@ -54,7 +68,7 @@ module Flint::Commands
     end
 
     private def start(local : LocalAccessories) : Nil
-      stderr.puts "#{@config_path} has no accessory that runs as a server" if local.names.empty?
+      stderr.puts "Neither #{@config_path} nor the app names a database that runs as a server" if local.names.empty?
       running = local.start
       return stdout.puts({ok: true, accessories: running, env: running.to_h { |one| {one.variable, one.url} }}.to_json) if json?
       running.each { |one| stderr.puts "#{one.name} #{one.started ? "started" : "runs already"}" }

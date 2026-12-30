@@ -3,6 +3,7 @@ require "random/secure"
 require "./base"
 require "../config/workdir"
 require "../init/azu_app"
+require "../accessories/local"
 
 module Flint::Commands
   class Init < Base
@@ -12,6 +13,7 @@ module Flint::Commands
     @domain = "app.example.com"
     @image : String?
     @app : AzuApp?
+    @config : Config?
     @written = [] of String
     @changed = [] of String
     @todo = [] of String
@@ -31,6 +33,7 @@ module Flint::Commands
       <<-TEXT
         With --azu, for an app made with `azu new`, it also writes a Dockerfile and a .dockerignore when there are none,
         and src/release_tasks.cr: with it the image runs the migrations (`./app db:migrate`) and the jobs (`./app worker`).
+        What the app declares with `Azu.infrastructure` becomes accessories and secrets, with passwords made up here.
         One line in the app's main file requires it. A file that exists is kept; a deploy.yml that exists stops it.
         TEXT
     end
@@ -50,7 +53,7 @@ module Flint::Commands
       @app = AzuApp.new(dir) if @azu
       file = render
       # Checked before the first file is written: a bad --server or --image changes nothing.
-      Config.parse(file, @config_path)
+      @config = Config.parse(file, @config_path)
       write(File.basename(@config_path), file)
       @app.try { |app| prepare(app) }
       ignore_in_images
@@ -112,6 +115,15 @@ module Flint::Commands
       app.try(&.secrets) || [] of String
     end
 
+    private def servers : Array(Declared::Resource)
+      app.try(&.declared.servers) || [] of Declared::Resource
+    end
+
+    # The name of the secret with the password of an accessory.
+    private def password(server : Declared::Resource) : String
+      "#{server.accessory.upcase}_PASSWORD"
+    end
+
     private def render : String
       ECR.render("#{__DIR__}/../init/templates/deploy.yml.ecr")
     end
@@ -159,10 +171,23 @@ module Flint::Commands
       Workdir.ignore(dir)
       names = secrets
       names += ["REGISTRY_TOKEN"] if registry
-      values = names.map { |name| "#{name}=#{Random::Secure.hex(32) if OWN_KEYS.includes?(name)}\n" }
+      made_up = OWN_KEYS.to_h { |name| {name, Random::Secure.hex(32)} }.merge(addresses)
+      names += addresses.keys
+      values = names.uniq.map { |name| "#{name}=#{made_up[name]?}\n" }
       write(".flint/secrets.env", "# Read by flint on this machine. Git and the image never see it; keep a copy somewhere safe.\n#{values.join}", 0o600)
-      blank = names - OWN_KEYS
+      blank = names - made_up.keys
       @todo << "Fill in #{blank.join(", ")} in .flint/secrets.env" unless blank.empty?
+    end
+
+    # The passwords of the accessories, and the addresses that have them.
+    private getter addresses : Hash(String, String) do
+      servers.each_with_object({} of String => String) do |server, found|
+        next unless config = @config
+        secret = Random::Secure.hex(24)
+        found[password(server)] = secret
+        accessory = Accessory.for(server.accessory, config, LocalTransport.new, Secrets.new(config.secrets, {} of String => String)).as(ServerAccessory)
+        found[server.variable] = accessory.url(secret, "#{accessory.container}:#{accessory.port}")
+      end
     end
 
     private def advise : Nil
@@ -171,7 +196,7 @@ module Flint::Commands
       unknown << "the domain (#{@domain})" if @domain == "app.example.com"
       unknown << "the image (#{image})" if image.starts_with?("ghcr.io/acme/")
       @todo.unshift("Put your own values into #{@config_path}: #{unknown.join(", ")}") unless unknown.empty?
-      @todo << "Commit, then run `flint setup` and `flint deploy`"
+      @todo << "Commit, then run `flint setup`#{", `flint accessory boot`" unless servers.empty?} and `flint deploy`"
     end
 
     private def report : Nil

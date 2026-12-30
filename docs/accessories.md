@@ -118,7 +118,8 @@ DATABASE_URL=postgres://shop:development@127.0.0.1:5432/shop
 REDIS_URL=redis://:development@127.0.0.1:6379
 ```
 
-`flint dev -- azu dev` runs a program with that environment. The databases run on until `flint dev --stop`; the data stays
+What an Azu app [declares](azu.md#what-the-app-declares) and `deploy.yml` does not have is started too, under the variable
+the app names. `flint dev -- azu dev` runs a program with that environment. The databases run on until `flint dev --stop`; the data stays
 in volumes such as `shop-dev-db`. Everything is on this machine only: no server is asked, no data of a server is used, and
 the password is not the real one. When a port is taken, the next free one is used and printed. The first PostgreSQL is
 `DATABASE_URL` and the first Redis `REDIS_URL`; a second one called `stats` is `STATS_DATABASE_URL`.

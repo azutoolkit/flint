@@ -24,16 +24,30 @@ env:
     HOST: 0.0.0.0
     # Caddy is on the same Docker network: its word on the visitor's address and on https is taken.
     TRUSTED_PROXIES: 172.16.0.0/12,192.168.0.0/16
-<% if azu.sqlite? -%>
-    DATABASE_URL: sqlite3:///data/<%= azu.name %>.db
+<% azu.files.each do |variable, address| -%>
+    <%= variable %>: <%= address %>
 <% end -%>
 <% end -%>
   # Names only. The values come from .flint/secrets.env or from the environment of the shell that runs flint.
   secret: [<%= secrets.join(", ") %>]
-<% if app.try(&.sqlite?) -%>
+<% if (azu = app) && !azu.files.empty? -%>
 
 # The database outlives every release. It is a file on this one server, so `web` stays on one host.
 volumes: [<%= service %>-data:/data]
+<% end -%>
+<% unless servers.empty? -%>
+
+# What the app declares with `Azu.infrastructure`, on the same server. No deploy touches these: `flint accessory boot`
+# starts them. For a database that runs elsewhere, take its entry out and put its address into the secrets.
+accessories:
+<% servers.each do |one| -%>
+  <%= one.accessory %>:
+    type: <%= one.type %>
+    version: "<%= Declared::VERSIONS[one.type] %>"
+    host: <%= @server %>
+    password: { secret: <%= password(one) %> }
+    backup: { at: "03:00", keep: 7 }
+<% end -%>
 <% end -%>
 <% if (azu = app) && azu.schema -%>
 

@@ -1,4 +1,5 @@
 require "yaml"
+require "../declared"
 
 module Flint
   # What `flint init --azu` reads in a project made with `azu new`. It reads files only.
@@ -17,6 +18,9 @@ module Flint
       @name, @main = found.find { |(_, file)| read(file).try(&.matches?(START)) } ||
                      raise Error.new("No target of shard.yml has a file that starts the server (`MyApp.start ...`)")
     end
+
+    # What `Azu.infrastructure` says the app needs.
+    getter declared : Declared { Declared.read(dir) }
 
     START = /^\s*[A-Z][\w:]*\.start\b/m
 
@@ -58,9 +62,27 @@ module Flint
       names = code.scan(/Env\.secret\(\s*"([A-Z][A-Z0-9_]*)"/).map(&.[1])
       names += (read(".env.example") || "").scan(/^([A-Z][A-Z0-9_]*_(?:SECRET|KEY|TOKEN|PASSWORD))=$/m).map(&.[1])
         .reject { |name| name == "SESSION_SECRET" && !code.includes?(name) }
-      names << "DATABASE_URL" if depends?("cql") && !sqlite?
-      names << "REDIS_URL" if jobs?
-      names.uniq
+      names << "DATABASE_URL" if depends?("cql") && !sqlite? && !declares?("database")
+      names << "REDIS_URL" if jobs? && !declares?("redis")
+      (names + declared.resources.reject { |one| files.has_key?(one.variable) }.map(&.variable)).uniq
+    end
+
+    # The addresses of the SQLite databases, which are files in the image's volume.
+    getter files : Hash(String, String) do
+      declared.resources.any?(&.kind.== "database") ? declared_files : implied_file
+    end
+
+    private def declared_files : Hash(String, String)
+      found = declared.resources.select(&.engine.== "sqlite").uniq!(&.variable)
+      found.to_h { |one| {one.variable, "sqlite3:///data/#{found.size == 1 ? name : one.name}.db"} }
+    end
+
+    private def implied_file : Hash(String, String)
+      sqlite? ? {"DATABASE_URL" => "sqlite3:///data/#{name}.db"} : {} of String => String
+    end
+
+    private def declares?(kind : String) : Bool
+      declared.resources.any?(&.kind.== kind)
     end
 
     # The Crystal release the project is pinned to.

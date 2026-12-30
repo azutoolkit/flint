@@ -23,6 +23,10 @@
 - `flint monitor` shows the servers and containers, and with `require "flint/monitor"` in an Azu app its requests, queries,
   jobs and memory. No address, statement or parameter leaves the app.
 - `flint dev` starts the databases of `deploy.yml` on this machine and prints the app's environment for them.
+- What an Azu app declares with `Azu.infrastructure` is read from its source: `flint init --azu` writes the accessories and
+  secrets for it, `flint deploy` refuses when something has no place in `deploy.yml` or is an address of another kind, and
+  `flint dev` starts it.
 - `registry.mode: direct` sends the image over SSH, without a registry, and `builder.host` builds on a server.
-- A deploy no longer fails when another service changes the proxy's routes at the same moment.
+- A deploy no longer fails when another service changes the proxy's routes at the same moment, also not while it looks at
+  the route it is about to replace.
 - An open WebSocket no longer closes when another service is deployed to the same server for the first time.
