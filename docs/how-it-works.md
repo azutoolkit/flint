@@ -8,7 +8,8 @@
 | `build`, `push`, `pull` | here, then every host | the image, tagged with the release's id | nothing: the image is removed by the next deploy |
 | `build`, `send` | here, then every host | the same with `registry.mode: direct`: over SSH | |
 | `boot` | web hosts | the new container, without traffic | remove it |
-| `migrate` | one host | your command, in the new image | the database stays as the migration left it |
+| `snapshot` | the database's host | only with `migrate.snapshot`: save the database | nothing: the backup stays |
+| `migrate` | one host | your command, in the new image | the database stays as the migration left it, or with `on_failure: restore` the snapshot comes back |
 | `health` | web hosts | wait for a `200`, asked from the proxy's side | nothing to undo |
 | `canary-route`, `canary`, `gate` | web hosts | only with `canary_gate`: serve the release at `canary_host`, and wait for `flint promote` | take it away |
 | `route` | web hosts | tell the proxy about `proxy.host`, when it does not know it | put the old route back |
@@ -60,6 +61,14 @@ stop using the old one in the next, and drop it in a third. `flint rollback` doe
 
 A migration that fails ends the deploy before the new release gets traffic. On PostgreSQL, CQL runs migrations in a
 transaction, so a failed one leaves nothing behind. MySQL cannot do that for `CREATE` and `ALTER`.
+
+`migrate: { snapshot: db }` saves an [accessory](accessories.md) right before the migration. The backup has the id of
+the release, so you can decide later: `flint accessory restore db RELEASE`.
+
+`on_failure: restore` does it by itself when a later step fails, and when you `flint abort` a deploy that was
+interrupted. **What the old release wrote since the snapshot is then gone from the database.** It is not lost for good:
+the restore first saves the data as a backup of its own. Use it for an app that can be read-only during a deploy, or
+that has a migration no old release can live with. It is refused together with `canary_gate`, which can wait for hours.
 
 ## On the servers
 

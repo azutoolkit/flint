@@ -11,6 +11,7 @@
 | `flint status` | What runs where, who holds the lock, the last deploys |
 | `flint logs [ROLE] [--lines COUNT] [--since WHEN] [--follow]` | What the containers of every host print, in one stream. `--follow` goes on through a deploy |
 | `flint exec [--role ROLE] -- PROGRAM ...` | Run a program in a running container; on a terminal it is interactive: `flint exec -- sh` |
+| `flint accessory list\|boot\|backup\|restore\|verify\|remove [NAME] [BACKUP] [--yes] [--force]` | [Databases](accessories.md): start them, save them, put a backup back |
 | `flint lock [status\|release] [--yes]` | Show the lock, or remove one that was left behind |
 | `flint config [--schema]` | Check `deploy.yml` and show it with its defaults, or print its JSON Schema |
 | `flint version` | |

@@ -12,6 +12,11 @@ module Flint
     LABEL_RELEASE = "flint.release"
     LABEL_VERSION = "flint.version"
 
+    # `<service>/<name>`. Not LABEL_SERVICE: a deploy stops and removes what carries that.
+    LABEL_ACCESSORY = "flint.accessory"
+    # What an accessory's container was made with, as a digest.
+    LABEL_SETTINGS = "flint.settings"
+
     # The role label of the container that runs the migrations.
     MIGRATE = "migrate"
 

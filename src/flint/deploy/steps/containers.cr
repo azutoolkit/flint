@@ -1,4 +1,5 @@
 require "./host_step"
+require "../../accessories/state"
 
 module Flint
   # Starts one role's container of the release, next to what is running. No port of the host is used.
@@ -86,10 +87,24 @@ module Flint
       raise Error.new("#{ex.message}\n#{ex.result.stdout.lines.last(15).join('\n')}".strip)
     end
 
-    # Takes the container away, so an undone release leaves nothing. What the migration did stays: the release before
-    # has written to the database in the meantime, and undoing that is a person's decision.
+    # Takes the container away, so an undone release leaves nothing. What the migration did stays, unless deploy.yml says
+    # otherwise: the release before has written to the database in the meantime.
     def undo(target : String, log : Log) : Nil
       script(target, BootRole::REMOVE, [container(Names::MIGRATE)])
+      restored.try { |accessory| restore(accessory, log) }
+    end
+
+    # Saves the data once more before, so what the old release wrote since the snapshot is not lost for good.
+    private def restore(accessory : Accessory, log : Log) : Nil
+      backups = Backups.new(accessory)
+      copy = backups.snapshot?(plan.release) || return log.call("#{accessory.name} had no data before the migration, so there is nothing to put back")
+      before = backups.restore(copy)
+      log.call("#{accessory.name} is as it was before the migration. What it had until now is the backup #{before}")
+    end
+
+    private def restored : Accessory?
+      migrate = config.migrate
+      migrate.snapshot.try { |name| context.accessory(name) } if migrate && migrate.restore?
     end
 
     def effect : String
@@ -97,7 +112,25 @@ module Flint
     end
 
     def undo_effect : String?
-      "remove the container; the database keeps what the migration did"
+      accessory = restored || return "remove the container; the database keeps what the migration did"
+      "remove the container, and put the snapshot of #{accessory.name} back: what the old release wrote since is then only in a backup"
+    end
+  end
+
+  # Saves the database as it is before the migration.
+  class SaveSnapshot < HostStep
+    def initialize(context : Context, id : String, name : String)
+      @accessory = context.accessory(name)
+      super(context, id, [@accessory.host])
+    end
+
+    def run(target : String, log : Log) : Nil
+      saved = Backups.new(@accessory).snapshot(plan.release)
+      log.call(saved ? "`flint accessory restore #{@accessory.name} #{plan.release}` puts it back" : "#{@accessory.name} has no data yet")
+    end
+
+    def effect : String
+      "save #{@accessory.name} as the backup #{plan.release}"
     end
   end
 

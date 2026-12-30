@@ -81,6 +81,8 @@ would start with an empty one.
 | --- | --- | --- |
 | `command` | required | Runs once per deploy, in the new image, before the release gets traffic |
 | `role` | the proxied role | The role whose first host runs it |
+| `snapshot` | none | The accessory to save right before the migration |
+| `on_failure` | `keep` | `restore` puts the snapshot back when the deploy fails. [Read this first](how-it-works.md#databases) |
 
 ## `deploy`
 
@@ -106,3 +108,27 @@ would start with an empty one.
 x86-64 on an ARM machine is emulated and takes many times as long. This machine then needs the `docker` command but no
 running Docker; the files that `.dockerignore` lets through go to the server, only the changed ones. `flint setup`
 installs Docker there. A build takes processor time and memory from whatever else runs on that server.
+
+## `accessories`
+
+[Databases and backups](accessories.md) explains them. Each has a name of lower-case letters and digits; the container is
+`<service>-<name>`.
+
+| Key | Default | |
+| --- | --- | --- |
+| `type` | required | `postgres`, `redis` or `sqlite` |
+| `host` | required | The server it runs on. It need not be a host of a role |
+| `version` | | The version of the official image, such as `"17"` |
+| `image` | | Another image with the same database, in place of `version`: `pgvector/pgvector:pg17` |
+| `volume` | `<service>-<name>` | The Docker volume with the data. For `sqlite` it is required, and one of the app's |
+| `file` | | `sqlite`: the database file inside the volume |
+| `database` | the service's name | `postgres`: the name of the database and of its user |
+| `password` | | `{ secret: NAME }`. Required for `postgres` |
+| `publish` | none | An address of the host to listen on, such as `10.0.0.1:5432`, for containers on other hosts |
+| `args` | none | More arguments for the server: `[-c, shared_buffers=1GB]` |
+| `backup.at` | by hand only | Save every day at this time, in UTC |
+| `backup.keep` | `7` | How many backups stay on the host |
+| `backup.to` | none | A bucket that gets a copy of each: `s3://bucket/path` |
+| `backup.endpoint` | Amazon S3 | The address of another S3 service |
+| `backup.region` | `us-east-1` | |
+| `backup.access_key`, `backup.secret_key` | | `{ secret: NAME }`. Required with `to` |

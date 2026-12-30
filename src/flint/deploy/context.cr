@@ -71,19 +71,13 @@ module Flint
       secrets.fetch(config.env.secret).map { |secret| "#{secret.name} #{Base64.strict_encode(secret.reveal)}\n" }.join
     end
 
-    # Every line a step prints and every error goes through here: an app may print its own settings.
-    def redact(text : String) : String
-      secret_values.reduce(text) { |clean, secret| clean.gsub(secret.reveal, secret.to_s) }
+    def accessory(name : String) : Accessory
+      Accessory.for(name, config, transport, secrets)
     end
 
-    # Short values are left alone: hiding "1" would garble every line.
-    @secret_values : Array(Secret)?
-
-    private def secret_values : Array(Secret)
-      @secret_values ||= begin
-        names = config.env.secret + [config.registry.password.try(&.secret)].compact
-        names.compact_map { |name| secrets[name] rescue nil }.select { |secret| secret.reveal.size >= 6 }.sort_by! { |secret| -secret.reveal.size }
-      end
+    # Every line a step prints and every error goes through here.
+    def redact(text : String) : String
+      secrets.redact(text, config.secret_names)
     end
   end
 end

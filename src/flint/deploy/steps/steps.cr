@@ -33,6 +33,7 @@ module Flint
       port = web.try(&.port)
       steps << BootRole.new(context, "boot", proxy.role, web) if proxy && web
       if (migrate = config.migrate) && context.plan.kind.deploy?
+        migrate.snapshot.try { |name| steps << SaveSnapshot.new(context, "snapshot", name) }
         steps << Migrate.new(context, "migrate", config.migrate_host, migrate.command)
       end
       return unless proxy && web && port

@@ -54,6 +54,13 @@ module Flint
       names.map { |name| Secret.new(name, value(name) || "") }
     end
 
+    # Hides the values of these secrets in a text: an app may print its own settings. Short ones are left alone: hiding
+    # "1" would garble every line.
+    def redact(text : String, names : Array(String)) : String
+      found = names.compact_map { |name| self[name] rescue nil }.select { |secret| secret.reveal.size >= 6 }
+      found.sort_by! { |secret| -secret.reveal.size }.reduce(text) { |clean, secret| clean.gsub(secret.reveal, secret.to_s) }
+    end
+
     private def value(name : String) : String?
       @env[name]?.presence || values[name]?.presence
     end

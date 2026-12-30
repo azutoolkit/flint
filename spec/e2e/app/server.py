@@ -1,5 +1,5 @@
 """The app the end-to-end tests deploy. `mode` is baked into the image and says how this release behaves."""
-import base64, hashlib, os, signal, sys, threading, time
+import base64, hashlib, os, signal, sqlite3, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MODE = open("/app/mode").read().strip()
@@ -41,6 +41,10 @@ class App(BaseHTTPRequestHandler):
 
 def migrate():
     print("migrating with", os.environ["DATABASE_URL"], flush=True)
+    if os.path.isdir("/data"):
+        with sqlite3.connect("/data/shop.db") as db:
+            db.execute("create table if not exists migrations(release text)")
+            db.execute("insert into migrations values (?)", [os.environ["FLINT_RELEASE"]])
     time.sleep(6 if MODE == "slow-migration" else 0)
     sys.exit(3 if MODE == "bad-migration" else 0)
 

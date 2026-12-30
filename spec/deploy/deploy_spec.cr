@@ -53,6 +53,29 @@ describe "flint deploy" do
     end
   end
 
+  it "saves the database right before the migration, and puts it back when deploy.yml says so" do
+    snapshot = FULL.sub(/migrate: .*/, <<-YAML)
+      migrate: { command: [x], snapshot: db, on_failure: restore }
+      accessories: { db: { type: postgres, version: 17, host: data1, password: { secret: DB_PASSWORD } } }
+      YAML
+    checkout(snapshot) do |dir|
+      hosts = FakeHosts.new
+      ids = Flint::Steps.for(context(hosts, dir, plan(snapshot))).map(&.id)
+      ids[ids.index!("snapshot"), 2].should eq %w[snapshot migrate]
+      migrate = Flint::Steps.for(context(hosts, dir, plan(snapshot))).find!(&.id.== "migrate")
+      migrate.undo_effect.to_s.should contain "put the snapshot of db back"
+      # There was no data before: nothing to put back, and nothing is broken.
+      migrate.undo("web1", SILENT)
+      hosts.scripts.none?(&.includes?("pg_restore")).should be_true
+
+      hosts.answers["for file in *."] = Flint::Result.new(0, "9 261229-120000-abcd.dump\n8 261230-030000.dump\n", "")
+      hosts.answers["dump > "] = Flint::Result.new(0, "261230-040000\n", "")
+      migrate.undo("web1", SILENT)
+      hosts.sent.last.host.should eq "data1"
+      hosts.sent.last.command.argv.last.should eq "261229-120000-abcd.dump"
+    end
+  end
+
   it "sends the image over SSH when there is no registry" do
     direct = FULL.sub(/registry: .*/, "registry: { mode: direct }").sub("ghcr.io/acme/shop", "shop")
     checkout(direct) do |dir|

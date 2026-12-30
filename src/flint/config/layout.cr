@@ -40,6 +40,8 @@ module Flint
       migrate = Record.new("Runs once, in the new image, before the new release gets traffic")
         .field("command", command, required: true)
         .field("role", Text.new("The role whose first host runs it; the proxied role when left out"))
+        .field("snapshot", Text.new("The accessory to save right before the migration"))
+        .field("on_failure", Choice.new(%w[keep restore], "What a deploy that fails does with the database. restore: put the snapshot back, which loses what the old release wrote since"), default: "keep")
 
       deploy = Record.new("How a release replaces the one before")
         .field("canary_gate", Flag.new("Wait for `flint promote` before the new release gets traffic"), default: "false")
@@ -63,6 +65,28 @@ module Flint
         .field("file", Text.new("A file of NAME=value lines, kept out of git"), default: ".flint/secrets.env")
         .field("command", List.new(Text.new, "A program that prints NAME=value lines, such as `op inject` or `doppler secrets download`"), default: "[]")
 
+      secret = Record.new("").field("secret", env_name, required: true)
+      backup = Record.new("When the data is saved, and where to besides the host")
+        .field("at", Text.new("Every day at this time, in UTC; by hand only when left out", /\A(?:[01]\d|2[0-3]):[0-5]\d\z/, "a time such as 03:00"))
+        .field("keep", Whole.new(1_i64..365_i64, "How many backups stay on the host"), default: "7")
+        .field("to", Text.new("A bucket that gets a copy of each backup", /\As3:\/\/[a-z0-9][a-z0-9.-]{1,61}[a-z0-9](?:\/[A-Za-z0-9._-]+)*\z/, "an address such as s3://bucket/path"))
+        .field("endpoint", Text.new("The S3 service, when it is not Amazon's", /\Ahttps?:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?\z/, "an address such as https://account.r2.cloudflarestorage.com"))
+        .field("region", Text.new("", /\A[a-z0-9-]{1,40}\z/, "a region"), default: "us-east-1")
+        .field("access_key", secret)
+        .field("secret_key", secret)
+      accessory = Record.new("A database or a store that the app needs. It is started by `flint accessory boot`, and no deploy touches it")
+        .field("type", Choice.new(%w[postgres redis sqlite], "sqlite: a file in a volume of the app; it has backups and no container"), required: true)
+        .field("host", Text.new("The server it runs on", HOSTNAME, "a host name or an IPv4 address"), required: true)
+        .field("version", Text.new("The version of the official image, such as 17", /\A\d+(?:\.\d+){0,2}\z/, "a version number"))
+        .field("image", Text.new("Another image with the same database, with its tag, in place of `version`", /\A[a-z0-9][A-Za-z0-9._:\/-]*:[A-Za-z0-9_.-]+\z/, "an image with a tag such as pgvector/pgvector:pg17"))
+        .field("volume", Text.new("The Docker volume with the data; <service>-<name> when left out", /\A[A-Za-z0-9][A-Za-z0-9_.-]+\z/, "a volume name"))
+        .field("file", Text.new("sqlite: the database file, inside the volume", /\A(?!.*\.\.)[A-Za-z0-9_][A-Za-z0-9_.\/-]*\z/, "a path inside the volume such as shop.db"))
+        .field("database", Text.new("postgres: the name of the database and of its user; the service's name when left out", /\A[a-z_][a-z0-9_]{0,50}\z/, "a name of lower-case letters, digits and underscores"))
+        .field("password", secret)
+        .field("publish", Text.new("Also listen on this address of the host, for containers on other hosts. It should be a private one", /\A\d{1,3}(?:\.\d{1,3}){3}:\d{1,5}\z/, "an address and a port such as 10.0.0.1:5432"))
+        .field("args", List.new(Text.new, "More arguments for the server, such as [-c, shared_buffers=1GB]"), default: "[]")
+        .field("backup", backup, default: "{}")
+
       Record.new("Flint's deploy.yml")
         .field("service", Text.new("The app's name on the hosts", /\A[a-z](?:[a-z0-9-]{0,38}[a-z0-9])?\z/, "a name of lower-case letters, digits and dashes"), required: true)
         .field("image", Text.new("The image's name, without a tag", /\A[a-z0-9]+(?:[._-][a-z0-9]+)*(?::\d{1,5})?(?:\/[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*)*\z/, "an image name without a tag"), required: true)
@@ -76,6 +100,7 @@ module Flint
         .field("migrate", migrate)
         .field("deploy", deploy, default: "{}")
         .field("builder", builder, default: "{}")
+        .field("accessories", Table.new(/\A[a-z][a-z0-9]{0,19}\z/, "a name of lower-case letters and digits", accessory, "Databases and stores next to the app"), default: "{}")
     end
 
     def self.json_schema : JSON::Any

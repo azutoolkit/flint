@@ -66,6 +66,10 @@ describe Flint::Config do
     problems(MINIMAL.sub("      port: 4000\n", "").sub("    port: 4000\n", "")).first.should contain "the proxied role needs a port"
     problems(MINIMAL + "\nenv: { clear: { A: 1 }, secret: [A] }").first.should contain "A is also in env.clear"
     problems(MINIMAL + "\nregistry: { mode: direct, server: ghcr.io }").first.should contain "mode direct uses no registry"
+    problems(MINIMAL + "\nmigrate: { command: [x], snapshot: db }").should eq ["line 9: migrate.snapshot: there is no accessory db"]
+    problems(MINIMAL + "\nmigrate: { command: [x], on_failure: restore }").first.should contain "restore needs a snapshot"
+    problems(MINIMAL + "\naccessories: { db: { type: redis, version: 7, host: a } }\nmigrate: { command: [x], snapshot: db, on_failure: restore }\ndeploy: { canary_gate: true }")
+      .first.should contain "restore does not go with deploy.canary_gate"
     problems(MINIMAL + "\nmigrate: { command: [x], role: jobs }").should eq ["line 9: migrate.role: there is no role jobs"]
   end
 

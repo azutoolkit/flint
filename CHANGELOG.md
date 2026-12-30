@@ -16,5 +16,10 @@
 - `flint logs` shows what the containers of every host print, and `--follow` goes on through a deploy.
 - `flint exec` runs a program in a running container.
 - `volumes` in `deploy.yml` keeps data across releases. An image that declares a `VOLUME` without one is refused.
+- `flint accessory` starts PostgreSQL and Redis on a server, saves them and SQLite files every day, there and in an S3
+  bucket, restores a backup, and checks that one can be restored.
+- `migrate.snapshot` saves the database before each migration, and `migrate.on_failure: restore` puts it back when the
+  deploy fails.
+- `registry.mode: direct` sends the image over SSH, without a registry, and `builder.host` builds on a server.
 - A deploy no longer fails when another service changes the proxy's routes at the same moment.
 - An open WebSocket no longer closes when another service is deployed to the same server for the first time.

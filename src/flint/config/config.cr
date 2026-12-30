@@ -84,6 +84,12 @@ module Flint
       include JSON::Serializable
       getter command : Array(String)
       getter role : String?
+      getter snapshot : String?
+      getter on_failure : String = "keep"
+
+      def restore? : Bool
+        on_failure == "restore"
+      end
     end
 
     struct Rollout
@@ -104,6 +110,36 @@ module Flint
       getter args : Hash(String, String)
     end
 
+    struct Backup
+      include JSON::Serializable
+      getter at : String?
+      getter keep : Int32
+      getter to : String?
+      getter endpoint : String?
+      getter region : String
+      getter access_key : SecretName?
+      getter secret_key : SecretName?
+    end
+
+    struct Accessory
+      include JSON::Serializable
+      getter type : String
+      getter host : String
+      getter version : String?
+      getter image : String?
+      getter volume : String?
+      getter file : String?
+      getter database : String?
+      getter password : SecretName?
+      getter publish : String?
+      getter args : Array(String)
+      getter backup : Backup
+
+      def secrets : Array(String)
+        [password, backup.access_key, backup.secret_key].compact.map(&.secret)
+      end
+    end
+
     getter service : String
     getter image : String
     getter registry : Registry
@@ -117,6 +153,7 @@ module Flint
     getter migrate : Migrate?
     getter deploy : Rollout
     getter builder : Builder
+    getter accessories = {} of String => Accessory
 
     FILE = "deploy.yml"
 
@@ -161,9 +198,11 @@ module Flint
     protected def conflicts : Array({String, String})
       found = [] of {String, String}
       proxy_conflicts(found)
+      accessories.each { |name, accessory| accessory_conflicts("accessories.#{name}", accessory, found) }
       if (role = migrate.try(&.role)) && !roles.has_key?(role)
         found << {"migrate.role", "there is no role #{role}"}
       end
+      migrate.try { |migrate| snapshot_conflicts(migrate, found) }
       if roles.has_key?("migrate")
         found << {"roles.migrate", "the name migrate is Flint's own"}
       end
@@ -193,6 +232,59 @@ module Flint
         found << {"proxy.tls", "#{role.hosts.size} web hosts cannot each get the certificate of #{proxy.host}: use one host, or mode off behind a load balancer that has TLS"}
       end
       found << {"proxy.canary_host", "it is the same as host"} if proxy.canary_host == proxy.host
+    end
+
+    private def snapshot_conflicts(migrate : Migrate, found : Array({String, String})) : Nil
+      if (name = migrate.snapshot) && !accessories.has_key?(name)
+        found << {"migrate.snapshot", "there is no accessory #{name}"}
+      end
+      return unless migrate.restore?
+      found << {"migrate.on_failure", "restore needs a snapshot: name the accessory"} unless migrate.snapshot
+      if deploy.canary_gate?
+        found << {"migrate.on_failure", "restore does not go with deploy.canary_gate: the old release writes for as long as the gate waits, and all of that would be lost"}
+      end
+    end
+
+    # What each type needs, and what would do nothing with it.
+    NEEDED  = {"postgres" => %w[password], "redis" => [] of String, "sqlite" => %w[volume file]}
+    UNKNOWN = {"postgres" => %w[file], "redis" => %w[file database], "sqlite" => %w[version image database password publish]}
+
+    private def accessory_conflicts(path : String, accessory : Accessory, found : Array({String, String})) : Nil
+      given = JSON.parse(accessory.to_json).as_h
+      type = accessory.type
+      NEEDED[type].each { |key| found << {path, "#{type} needs #{key}"} unless given[key]? }
+      UNKNOWN[type].each { |key| found << {"#{path}.#{key}", "#{type} has no #{key}"} if given[key]? }
+      type == "sqlite" ? file_conflicts(path, accessory, found) : image_conflicts(path, accessory, found)
+      backup_conflicts("#{path}.backup", accessory.backup, found)
+    end
+
+    private def file_conflicts(path : String, accessory : Accessory, found : Array({String, String})) : Nil
+      volume = accessory.volume || return
+      return if volumes.any?(&.starts_with?("#{volume}:"))
+      found << {"#{path}.volume", "the service has no volume #{volume}"}
+    end
+
+    private def image_conflicts(path : String, accessory : Accessory, found : Array({String, String})) : Nil
+      return if accessory.version.nil? != accessory.image.nil?
+      found << {path, "give a version or an image, one of them"}
+    end
+
+    private def backup_conflicts(path : String, backup : Backup, found : Array({String, String})) : Nil
+      if backup.to
+        found << {path, "a bucket needs access_key and secret_key"} unless backup.access_key && backup.secret_key
+      elsif backup.endpoint || backup.access_key || backup.secret_key
+        found << {path, "endpoint and keys do nothing without `to`"}
+      end
+    end
+
+    # Every secret that the file names.
+    def secret_names : Array(String)
+      (env.secret + [registry.password.try(&.secret)].compact + accessories.values.flat_map(&.secrets)).uniq
+    end
+
+    # Every machine that `flint setup` makes ready.
+    def machines : Array(String)
+      (hosts + [builder.host].compact + accessories.values.map(&.host)).uniq
     end
 
     # Every host, in one order, so two deploys that lock several hosts cannot wait for each other.

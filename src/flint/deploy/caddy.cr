@@ -59,7 +59,9 @@ module Flint
     class Unanswered < Error
     end
 
-    ATTEMPTS = 8
+    # Caddy opens its socket anew with every change of any service, so several deploys at once cut each other's
+    # answers. The pauses grow and differ, about 20 seconds in all.
+    ATTEMPTS = 10
 
     # Prints the status code on the first line, then the body. 000 is a connection that was cut or not yet possible.
     REQUEST = <<-'SH'
@@ -107,7 +109,7 @@ module Flint
         return apply(host, service, canary, server, route)
       rescue error : Unanswered
         raise error if attempt == ATTEMPTS
-        sleep @pause
+        sleep @pause * attempt * rand(0.5..1.5)
       end
     end
 
