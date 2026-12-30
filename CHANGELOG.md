@@ -38,5 +38,3 @@
 - A deploy no longer fails when another service changes the proxy's routes at the same moment, also not while it looks at
   the route it is about to replace.
 - An open WebSocket no longer closes when another service is deployed to the same server for the first time.
-- A new worker has to stay up for `deploy.settle_time` (15 seconds) before the old one stops, and a deploy goes back as soon
-  as it fails. Five seconds were too few for one that needs a while to give up, and the deploy counted it as good.
