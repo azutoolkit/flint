@@ -39,6 +39,8 @@ def sqlite(app, sql):
 
 
 def load(*images):
+    for image in images:
+        sh("docker", "image", "inspect", image, check=False) or sh("docker", "pull", "-q", image)
     subprocess.run(f"docker save {' '.join(images)} | docker exec -i {A} docker load", shell=True, check=True, capture_output=True)
 
 
@@ -73,6 +75,9 @@ def databases():
     # The app is on the same network and gets in with the password only.
     reach = "import socket; socket.create_connection(('keep-db', 5432), 5); s = socket.create_connection(('keep-jobs', 6379), 5); s.sendall(b'PING\\r\\n'); print(s.recv(99))"
     assert "NOAUTH" in app.flint("exec", "--", "python", "-c", reach)["stdout"]
+
+    seen = {one["name"]: one for one in app.flint("monitor")["hosts"][0]["containers"]}
+    assert seen["keep-db"]["memory_bytes"] > 1e6 and seen["keep-jobs"]["role"] == "jobs" and len(seen) == 3, seen
 
     saved = {one["name"]: one["backup"] for one in app.flint("accessory", "backup")["saved"]}
     equal(app.flint("accessory", "verify", "db")["found"], "1 tables, about 500 rows")

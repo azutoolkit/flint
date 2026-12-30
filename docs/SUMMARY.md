@@ -5,5 +5,6 @@
 * [Deploying an Azu app](azu.md)
 * [deploy.yml](deploy-yml.md)
 * [Databases and backups](accessories.md)
+* [Monitoring](monitoring.md)
 * [Commands](commands.md)
 * [How a deploy works](how-it-works.md)

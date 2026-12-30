@@ -10,8 +10,8 @@ module Flint
       6379
     end
 
-    def address : String?
-      "redis://#{settings.password.try { |name| ":<#{name.secret}>@" }}#{container}:#{port}"
+    def url(password : String?, at : String) : String
+      "redis://#{password.try { |text| ":#{text}@" }}#{at}"
     end
 
     def environment : Hash(String, String)

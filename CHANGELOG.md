@@ -20,6 +20,9 @@
   bucket, restores a backup, and checks that one can be restored.
 - `migrate.snapshot` saves the database before each migration, and `migrate.on_failure: restore` puts it back when the
   deploy fails.
+- `flint monitor` shows the servers and containers, and with `require "flint/monitor"` in an Azu app its requests, queries,
+  jobs and memory. No address, statement or parameter leaves the app.
+- `flint dev` starts the databases of `deploy.yml` on this machine and prints the app's environment for them.
 - `registry.mode: direct` sends the image over SSH, without a registry, and `builder.host` builds on a server.
 - A deploy no longer fails when another service changes the proxy's routes at the same moment.
 - An open WebSocket no longer closes when another service is deployed to the same server for the first time.

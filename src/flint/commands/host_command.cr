@@ -56,10 +56,10 @@ module Flint::Commands
       SagaMirror.new(transport, config.primary, config.service)
     end
 
-    protected def table(rows : Array(Array(String))) : Nil
+    protected def table(rows : Array(Array(String)), io : IO = stdout) : Nil
       return if rows.empty?
       widths = rows.transpose.map(&.max_of(&.size))
-      rows.each { |row| stdout.puts "  #{row.zip(widths).map { |cell, width| cell.ljust(width) }.join("  ")}".rstrip }
+      rows.each { |row| io.puts "  #{row.zip(widths).map { |cell, width| cell.ljust(width) }.join("  ")}".rstrip }
     end
   end
 

@@ -10,8 +10,10 @@
 | `flint history [ID] [--limit N]` | The deploys made from this directory, or one with its steps and output. Asks no host |
 | `flint status` | What runs where, who holds the lock, the last deploys |
 | `flint logs [ROLE] [--lines COUNT] [--since WHEN] [--follow]` | What the containers of every host print, in one stream. `--follow` goes on through a deploy |
+| `flint monitor [--once]` | [The servers and the app](monitoring.md): load, memory, disk, requests, queries, jobs |
 | `flint exec [--role ROLE] -- PROGRAM ...` | Run a program in a running container; on a terminal it is interactive: `flint exec -- sh` |
 | `flint accessory list\|boot\|backup\|restore\|verify\|remove [NAME] [BACKUP] [--yes] [--force]` | [Databases](accessories.md): start them, save them, put a backup back |
+| `flint dev [--stop] [-- PROGRAM ...]` | [The same databases on this machine](accessories.md#on-your-own-machine), for development |
 | `flint lock [status\|release] [--yes]` | Show the lock, or remove one that was left behind |
 | `flint config [--schema]` | Check `deploy.yml` and show it with its defaults, or print its JSON Schema |
 | `flint version` | |

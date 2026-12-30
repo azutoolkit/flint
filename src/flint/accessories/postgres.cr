@@ -14,8 +14,8 @@ module Flint
       settings.database || config.service.tr("-", "_")
     end
 
-    def address : String?
-      "postgres://#{database}:<#{settings.password.try(&.secret)}>@#{container}:#{port}/#{database}"
+    def url(password : String?, at : String) : String
+      "postgres://#{database}:#{password}@#{at}/#{database}"
     end
 
     def environment : Hash(String, String)

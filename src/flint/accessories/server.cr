@@ -13,6 +13,13 @@ module Flint
     abstract def secret_environment : Hash(String, Config::SecretName?)
     abstract def port : Int32
 
+    # The address with this password, at `HOST:PORT`.
+    abstract def url(password : String?, at : String) : String
+
+    def address : String?
+      url(settings.password.try { |name| "<#{name.secret}>" }, "#{container}:#{port}")
+    end
+
     # Refuses an image that cannot read the data that is there.
     def fits : String
       "fits() { :; }\n"

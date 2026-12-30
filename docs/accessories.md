@@ -105,6 +105,24 @@ accessories:
   db: { type: sqlite, host: 10.0.0.1, volume: shop-data, file: shop.db, backup: { at: "03:00" } }
 ```
 
+## On your own machine
+
+`flint dev` starts the databases of `deploy.yml` here, with the same versions and settings, and prints how the app reaches
+them:
+
+```console
+$ flint dev
+db started
+jobs started
+DATABASE_URL=postgres://shop:development@127.0.0.1:5432/shop
+REDIS_URL=redis://:development@127.0.0.1:6379
+```
+
+`flint dev -- azu dev` runs a program with that environment. The databases run on until `flint dev --stop`; the data stays
+in volumes such as `shop-dev-db`. Everything is on this machine only: no server is asked, no data of a server is used, and
+the password is not the real one. When a port is taken, the next free one is used and printed. The first PostgreSQL is
+`DATABASE_URL` and the first Redis `REDIS_URL`; a second one called `stats` is `STATS_DATABASE_URL`.
+
 ## What it does not do
 
 One server runs one copy: there is no replication and no failover. A backup every day can lose a day. When that is too

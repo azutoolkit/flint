@@ -1,7 +1,7 @@
 """End to end with a real Azu app: `azu new`, a scaffold, `flint init --azu`, two deploys. `AZU` names the azu binary.
 
 It compiles the app twice with --release, so it takes some minutes."""
-import http.cookiejar, os, re, urllib.parse, urllib.request
+import http.cookiejar, os, re, shutil, urllib.parse, urllib.request
 import lab
 from lab import HOSTS, WORK, sh
 
@@ -21,6 +21,12 @@ class Blog(lab.App):
         file = self.dir / "deploy.yml"
         text = file.read_text().replace("ssh: { user: root }", f"ssh: {{ user: deploy, config: {WORK}/ssh_config }}")
         file.write_text(text.replace("health: /health }", "health: /health, tls: { mode: off } }"))
+        # `require "flint/monitor"` as an app has it from the shard, which is this directory.
+        shutil.copytree(lab.HERE.parent.parent / "src" / "flint" / "monitor", self.dir / "src" / "flint" / "monitor")
+        shutil.copy(lab.HERE.parent.parent / "src" / "flint" / "monitor.cr", self.dir / "src" / "flint")
+        app = self.dir / "src" / "blog.cr"
+        assert '\nrequire "azu"\n' in app.read_text(), app.read_text()
+        app.write_text(app.read_text().replace('\nrequire "azu"\n', '\nrequire "azu"\nrequire "./flint/monitor"\n', 1))
         self.jar = http.cookiejar.CookieJar()
         self.browser = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
 
@@ -62,6 +68,13 @@ def main():
     assert "It outlives a release" in blog.page("/posts")
     blog.page("/tags")
     assert blog.flint("logs", "web")["lines"], "no logs"
+    [blog.page("/posts") for _ in range(20)]
+    app = lab.wait("the app's own numbers", lambda: next((found for found in [blog.flint("monitor")["hosts"][0]["containers"][0]["app"]] if found and found["requests"]["total"] > 20), None))
+    print(app)
+    assert any(route["route"] == "GET /posts" for route in app["routes"]) and app["database"]["rate"]["total"] > 20, app
+    shown = blog.start("monitor", "--once").communicate(timeout=60)[0]
+    assert "GET /posts" in shown and "outlives" not in shown, shown
+    print(shown)
     print("ok    a real Azu app")
 
 
