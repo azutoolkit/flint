@@ -16,7 +16,7 @@ Deploying shop 261229-234735-7e5z (commit ff45f596c674)
   ✓ health       2.1s
   ✓ route        0.1s
   ✓ swap         0.0s
-  ✓ roll-worker  5.3s
+  ✓ roll-worker  15.8s
   ✓ drain        1.1s
   ✓ prune        0.2s
   ✓ unlock       0.0s
