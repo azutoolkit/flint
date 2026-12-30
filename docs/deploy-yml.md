@@ -110,6 +110,7 @@ would start with an empty one.
 | --- | --- | --- |
 | `canary_gate` | `false` | Wait for `flint promote` before the release gets traffic |
 | `health_timeout` | `60s` | How long a release has to become healthy |
+| `settle_time` | `15s` | How long a new worker has to stay up before the old one stops. Make it longer than your worker needs to give up when it cannot reach its queue or database |
 | `drain_timeout` | `30s` | How long the old release has to finish after `SIGTERM` |
 | `retain_releases` | `3` | How many older releases stay on the hosts for `flint rollback` |
 | `parallel` | `10` | How many hosts are worked on at once |
