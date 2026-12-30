@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [master, "vintage/landing/**"]
+    branches: [main, "vintage/landing/**"]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
