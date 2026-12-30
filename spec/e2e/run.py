@@ -5,6 +5,7 @@ import base64, concurrent.futures, os, re, shutil, signal, socket, subprocess, s
 import lab
 from databases import a_snapshot_before_a_migration, databases
 from previews import previews
+from agents import agents
 from lab import HOSTS, App, address, on, sh, wait
 
 A, B = HOSTS
@@ -374,7 +375,7 @@ def a_bare_server():
     equal(app.get(name), release)
 
 
-SCENARIOS = [previews, databases, a_snapshot_before_a_migration, nobody_notices, a_new_neighbour, failures_are_undone, a_failed_swap_goes_back, killed_and_resumed, stopped_with_ctrl_c, canary_gate,
+SCENARIOS = [previews, agents, databases, a_snapshot_before_a_migration, nobody_notices, a_new_neighbour, failures_are_undone, a_failed_swap_goes_back, killed_and_resumed, stopped_with_ctrl_c, canary_gate,
              two_at_once, logs_exec_and_volumes, a_volume_without_a_name, without_a_registry, a_builder, old_releases_go, https, an_edge, a_bare_server]
 
 

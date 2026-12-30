@@ -23,6 +23,8 @@
 - `flint monitor` shows the servers and containers, and with `require "flint/monitor"` in an Azu app its requests, queries,
   jobs and memory. No address, statement or parameter leaves the app.
 - `flint dev` starts the databases of `deploy.yml` on this machine and prints the app's environment for them.
+- `flint mcp` offers Flint to an AI agent: it can look and propose a deploy, and deploy only what a person approved with
+  `flint approve`. `flint deploy --propose` and `--approved` do the same without an agent.
 - `proxy.tls.mode: edge` gives several web hosts HTTPS: one server has the certificate and spreads the traffic.
 - `flint preview up 12` deploys a pull request at an address of its own, with its own database and secrets, and
   `flint preview down 12` takes it away with its data. One that is forgotten goes by itself.

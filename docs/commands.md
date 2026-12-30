@@ -5,6 +5,8 @@
 | `flint init [--azu] [--server HOST] [--domain NAME] [--image NAME\|--direct]` | Write a `deploy.yml`, and with `--azu` [what an Azu app's image needs](azu.md) |
 | `flint setup [--yes] [--upgrade-proxy]` | Make the hosts ready |
 | `flint deploy [--plan] [--dirty] [--resume ID]` | Put the current commit live |
+| `flint deploy --propose`, `flint approve [ID]`, `flint deploy --approved ID` | [One plans, a person approves, then exactly that is deployed](agents.md) |
+| `flint mcp` | [Flint as tools for an AI agent](agents.md) |
 | `flint rollback [RELEASE] [--plan]` | Put an older release live again; the one before when none is named |
 | `flint promote [ID]`, `flint abort [ID]` | Let the release at the canary gate through, or take it away. `abort` also undoes a deploy that was stopped |
 | `flint history [ID] [--limit N]` | The deploys made from this directory, or one with its steps and output. Asks no host |

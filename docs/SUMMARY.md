@@ -7,5 +7,6 @@
 * [Databases and backups](accessories.md)
 * [Previews of pull requests](previews.md)
 * [Monitoring](monitoring.md)
+* [AI agents](agents.md)
 * [Commands](commands.md)
 * [How a deploy works](how-it-works.md)
