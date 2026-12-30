@@ -3,9 +3,11 @@
 You need a Linux server that you can log in to with an SSH key, a Docker registry, Docker on the machine you deploy
 from, and an app with a `Dockerfile` that answers `200` on a health path.
 
+An app made with `azu new` has a shorter way: [Deploying an Azu app](azu.md).
+
 ## 1. Describe the deploy
 
-`deploy.yml`, next to the `Dockerfile`:
+`flint init` writes a first `deploy.yml`. With everything in it, it looks like this:
 
 ```yaml
 service: shop

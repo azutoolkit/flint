@@ -1,0 +1,44 @@
+# How Flint deploys this app. `flint config` checks the file; docs/deploy-yml.md in azutoolkit/flint has every key.
+service: <%= service %>
+image: <%= image %>
+<% if server = registry -%>
+registry: { server: <%= server %>, username: <%= username %>, password: { secret: REGISTRY_TOKEN } }
+<% end -%>
+ssh: { user: root }
+
+roles:
+  web: { hosts: [<%= @server %>], port: <%= port %> }
+<% if (azu = app) && azu.jobs? -%>
+  worker: { hosts: [<%= @server %>], command: ["./<%= azu.name %>", worker] }
+<% end -%>
+
+proxy: { host: <%= @domain %>, health: /health }
+
+env:
+<% if azu = app -%>
+  clear:
+    CRYSTAL_ENV: production
+    HOST: 0.0.0.0
+    # Caddy is on the same Docker network: its word on the visitor's address and on https is taken.
+    TRUSTED_PROXIES: 172.16.0.0/12,192.168.0.0/16
+<% if azu.sqlite? -%>
+    DATABASE_URL: sqlite3:///data/<%= azu.name %>.db
+<% end -%>
+<% end -%>
+  # Names only. The values come from .flint/secrets.env or from the environment of the shell that runs flint.
+  secret: [<%= secrets.join(", ") %>]
+<% if app.try(&.sqlite?) -%>
+
+# The database outlives every release. It is a file on this one server, so `web` stays on one host.
+volumes: [<%= service %>-data:/data]
+<% end -%>
+<% if (azu = app) && azu.schema -%>
+
+# Runs in the new image before it gets traffic. The old release still serves then: a migration has to suit both.
+migrate: { command: ["./<%= azu.name %>", "db:migrate"] }
+<% end -%>
+<% if app -%>
+
+# Azu gives open requests 30 seconds (SHUTDOWN_TIMEOUT) after SIGTERM; this has to be longer.
+deploy: { drain_timeout: 40s }
+<% end -%>

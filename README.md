@@ -63,6 +63,7 @@ create servers, and does not deploy to Kubernetes or to app platforms.
 ## Documentation
 
 - [Getting started](docs/getting-started.md)
+- [Deploying an Azu app](docs/azu.md)
 - [deploy.yml](docs/deploy-yml.md)
 - [Commands](docs/commands.md)
 - [How a deploy works](docs/how-it-works.md): the steps, what is undone, databases, limits
@@ -77,6 +78,7 @@ mkdir -p bin && crystal build src/cli.cr -o bin/flint
 docker build -t flint-e2e-host spec/e2e/host
 docker build --build-arg DOCKER=no -t flint-e2e-bare spec/e2e/host
 python3 spec/e2e/run.py           # deploys to two servers in containers, about two minutes
+AZU=$(which azu) python3 spec/e2e/azu_app.py   # an app made with `azu new`; compiles it twice, about ten minutes
 ```
 
 MIT. Part of the [Azu toolkit](https://github.com/azutoolkit).

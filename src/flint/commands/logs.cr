@@ -75,7 +75,8 @@ module Flint::Commands
       return follow(role) if @follow
       found = containers(role)
       raise none(role) if found.empty?
-      lines = FanOut.map(found, config.deploy.parallel) { |one| read(one) }.flatten.sort_by!(&.at)
+      lines = FanOut.map(found, config.deploy.parallel) { |one| read(one) }
+      lines = lines.flatten.sort_by!(&.at)
       return stdout.puts({ok: true, service: config.service, lines: lines}.to_json) if json?
       width = found.max_of(&.label.size)
       lines.each { |line| show(line.role, line.host, line.text, width) }

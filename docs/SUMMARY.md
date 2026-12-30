@@ -2,6 +2,7 @@
 
 * [Flint](../README.md)
 * [Getting started](getting-started.md)
+* [Deploying an Azu app](azu.md)
 * [deploy.yml](deploy-yml.md)
 * [Commands](commands.md)
 * [How a deploy works](how-it-works.md)

@@ -2,10 +2,12 @@
 
 | Command | |
 | --- | --- |
+| `flint init [--azu] [--server HOST] [--domain NAME] [--image NAME]` | Write a `deploy.yml`, and with `--azu` [what an Azu app's image needs](azu.md) |
 | `flint setup [--yes] [--upgrade-proxy]` | Make the hosts ready |
 | `flint deploy [--plan] [--dirty] [--resume ID]` | Put the current commit live |
 | `flint rollback [RELEASE] [--plan]` | Put an older release live again; the one before when none is named |
 | `flint promote [ID]`, `flint abort [ID]` | Let the release at the canary gate through, or take it away. `abort` also undoes a deploy that was stopped |
+| `flint history [ID] [--limit N]` | The deploys made from this directory, or one with its steps and output. Asks no host |
 | `flint status` | What runs where, who holds the lock, the last deploys |
 | `flint logs [ROLE] [--lines COUNT] [--since WHEN] [--follow]` | What the containers of every host print, in one stream. `--follow` goes on through a deploy |
 | `flint exec [--role ROLE] -- PROGRAM ...` | Run a program in a running container; on a terminal it is interactive: `flint exec -- sh` |

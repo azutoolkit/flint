@@ -64,10 +64,34 @@ jobs:
       - run: docker build -t flint-e2e-host spec/e2e/host && docker build --build-arg DOCKER=no -t flint-e2e-bare spec/e2e/host
       - run: python3 spec/e2e/run.py
 
+  # A project made by the released Azu CLI, prepared by `flint init --azu` and deployed twice.
+  azu-app:
+    name: an Azu app
+    needs: binary
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: flint
+      - run: mkdir -p bin && tar -xzf flint-linux-x86_64.tar.gz -C bin flint
+      - name: Install the Azu CLI
+        run: |
+          mkdir azu && cd azu
+          for file in azu-linux-x86_64.tar.gz SHA256SUMS; do
+            curl -fsSLO --retry 3 "https://github.com/azutoolkit/azu_cli/releases/latest/download/$file"
+          done
+          sha256sum --check --ignore-missing SHA256SUMS
+          tar -xzf azu-linux-x86_64.tar.gz
+          find . -type f -name azu -perm -u+x | head -n 1 | xargs realpath | sed 's/^/AZU=/' >> "$GITHUB_ENV"
+      - run: docker build -t flint-e2e-host spec/e2e/host
+      - run: python3 spec/e2e/azu_app.py
+
   # A tag vX.Y.Z is a release. It is pushed by a person, once CHANGELOG.md and the version in shard.yml say the same.
   release-binary:
     name: release binary (${{ matrix.asset }})
-    needs: [test, e2e]
+    needs: [test, e2e, azu-app]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30

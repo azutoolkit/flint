@@ -8,6 +8,9 @@
 - `flint rollback` puts a release that is still on the servers live again.
 - A canary gate (`deploy.canary_gate`) with `flint promote` and `flint abort`.
 - `flint status`, `flint lock`, `flint config` with a JSON Schema for editors, and `--json` on every command.
+- `flint init` writes a `deploy.yml`. With `--azu` it prepares an app made with `azu new`: a Dockerfile, and an image that
+  runs its own migrations and jobs.
+- `flint history` shows the deploys made from this directory, or one with its steps and output, without asking a host.
 - `flint logs` shows what the containers of every host print, and `--follow` goes on through a deploy.
 - `flint exec` runs a program in a running container.
 - `volumes` in `deploy.yml` keeps data across releases. An image that declares a `VOLUME` without one is refused.

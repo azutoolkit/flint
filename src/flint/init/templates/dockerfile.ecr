@@ -1,0 +1,42 @@
+<% if app.vite? -%>
+# The browser's files. Tailwind scans the templates and components, so they are here too.
+FROM node:22-slim AS assets
+WORKDIR /app
+COPY package.json package-lock.json* ./
+RUN if [ -f package-lock.json ]; then npm ci; else npm install; fi
+COPY . .
+RUN npm run build
+
+<% end -%>
+FROM crystallang/crystal:<%= app.crystal %> AS build
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libreadline-dev libevent-dev libssl-dev libxml2-dev libyaml-dev libgmp-dev lld<% if app.sqlite? %> libsqlite3-dev<% end %> \
+ && rm -rf /var/lib/apt/lists/*
+# The image's own `ld` makes a binary of this size that does not start (`undefined symbol: environ`).
+ENV CC="cc -fuse-ld=lld"
+WORKDIR /app
+COPY shard.yml shard.lock* ./
+RUN shards install
+COPY . .
+RUN mkdir -p bin config public && crystal build --release --no-debug <%= app.main %> -o bin/<%= app.name %>
+
+FROM ubuntu:26.04
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl tzdata libssl3t64 libyaml-0-2 libevent-2.1-7t64 libpcre2-8-0 libgc1 libxml2-16 libgmp10 zlib1g<% if app.sqlite? %> libsqlite3-0<% end %> \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd --system --uid 10001 --home-dir /app app
+WORKDIR /app
+COPY --from=build /app/bin/<%= app.name %> ./<%= app.name %>
+COPY --from=build /app/public ./public
+<% if app.vite? -%>
+COPY --from=assets /app/public/build ./public/build
+<% end -%>
+COPY --from=build /app/config ./config
+<% if app.sqlite? -%>
+# The database. deploy.yml puts a volume here, and a new volume belongs to the user this directory belongs to.
+RUN mkdir /data && chown app /data
+<% end -%>
+USER app
+ENV CRYSTAL_ENV=production HOST=0.0.0.0 PORT=<%= app.port %> TZ=UTC
+EXPOSE <%= app.port %>
+CMD ["./<%= app.name %>"]

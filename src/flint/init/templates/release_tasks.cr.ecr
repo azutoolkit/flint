@@ -1,0 +1,19 @@
+# What the deployed image does besides serving, by its first argument: `./<%= app.name %> db:migrate`<% if app.jobs? %> and `./<%= app.name %> worker`<% end %>.
+# Written by `flint init --azu`. <%= app.main %> requires it after the app and before the server starts.
+<% if schema = app.schema -%>
+require "./db/migrations/**"
+<% end -%>
+
+case ARGV.first?
+<% if schema -%>
+when "db:migrate"
+  # Pending migrations only, under CQL's lock. A failure ends the process with an error, and the deploy with it.
+  <%= schema %>.migrator(CQL::MigratorConfig.new(auto_sync: false)).up
+  exit
+<% end -%>
+<% if app.jobs? -%>
+when "worker"
+  JoobQ.forge
+  exit
+<% end -%>
+end

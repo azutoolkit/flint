@@ -48,6 +48,10 @@ module Flint::Commands
       Secrets.new(config.secrets, dir: dir)
     end
 
+    protected def context(plan : Plan) : Context
+      Context.new(plan, transport, secrets(plan.config), dir)
+    end
+
     protected def mirror : SagaMirror
       SagaMirror.new(transport, config.primary, config.service)
     end
@@ -70,10 +74,6 @@ module Flint::Commands
 
     protected def open(plan : Plan) : Deployment
       Deployment.start(plan, context(plan), store, mirror)
-    end
-
-    protected def context(plan : Plan) : Context
-      Context.new(plan, transport, secrets(plan.config), dir)
     end
 
     # The saga by its id, or the one that holds the lock; brought up to date from its copy on the primary host.

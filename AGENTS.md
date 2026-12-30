@@ -10,6 +10,7 @@ Flint is a CLI in Crystal that deploys containers over SSH. `README.md` has the 
 | `src/flint/ssh/` | how a command reaches a host |
 | `src/flint/deploy/` | plans, the proxy, host facts, `steps/` (what a deploy does), `Deployment` (one saga, run) |
 | `src/flint/commands/` | one class per command |
+| `src/flint/init/` | what `flint init --azu` reads of an app and writes into it. A change to it also runs `spec/e2e/azu_app.py` |
 | `spec/e2e/` | two servers in containers, and scenarios that drive the real binary |
 
 Rules:

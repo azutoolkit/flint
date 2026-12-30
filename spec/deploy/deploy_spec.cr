@@ -176,7 +176,7 @@ private class CutOff < Flint::Transport
     Flint::Result.new(0, "000\n", "curl: (52) Empty reply from server")
   end
 
-  def follow(host : String, command : Flint::Command, &block : String -> Nil) : Nil
+  def follow(host : String, command : Flint::Command, &_block : String -> Nil) : Nil
   end
 
   def attach(host : String, command : Flint::Command, tty : Bool) : Int32
