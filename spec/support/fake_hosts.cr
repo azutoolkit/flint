@@ -28,6 +28,19 @@ class FakeHosts < Flint::Transport
     Flint::Result.new(0, script.includes?("--unix-socket") ? "200\n{}" : "", "")
   end
 
+  def follow(host : String, command : Flint::Command, &block : String -> Nil) : Nil
+    @sent << Sent.new(host, command)
+    block.call("web hello from #{host}")
+  end
+
+  # The exit code `attach` answers.
+  property attached = 0
+
+  def attach(host : String, command : Flint::Command, tty : Bool) : Int32
+    @sent << Sent.new(host, command)
+    attached
+  end
+
   def scripts : Array(String)
     sent.map(&.command.argv[2])
   end

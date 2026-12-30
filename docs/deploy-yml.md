@@ -55,6 +55,15 @@ Leave it out for an app without a public side.
 
 Every container also gets `FLINT_RELEASE` (the release's id) and `FLINT_VERSION` (the commit).
 
+## `volumes`
+
+A list of what outlives a release, as `name:/path` for a Docker volume or `/on/the/host:/path` for a directory; `:ro` at
+the end makes it read-only. Every container of the service gets all of them. Each host has its own: a SQLite database
+belongs on one host. During a deploy the old and the new release use a volume at the same time.
+
+`flint deploy` stops after the build when the image declares a `VOLUME` that is not in the list, because each release
+would start with an empty one.
+
 ## `secrets`
 
 | Key | Default | |

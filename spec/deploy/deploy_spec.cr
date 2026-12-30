@@ -160,7 +160,42 @@ describe Flint::Steps do
   end
 end
 
+# Caddy that cuts its answer to the first change, after making it.
+private class CutOff < Flint::Transport
+  getter asked = [] of String
+  property routes = [] of JSON::Any
+
+  def initialize(@route : JSON::Any, @always = false)
+  end
+
+  def run(host : String, command : Flint::Command, log : (String -> Nil)? = nil) : Flint::Result
+    @asked << command.argv[5]
+    return Flint::Result.new(0, "000\n", "curl: (52) Empty reply from server") if @always
+    return Flint::Result.new(0, "200\n" + {http: {routes: @routes}}.to_json, "") if @asked.last == "GET"
+    @routes = [@route]
+    Flint::Result.new(0, "000\n", "curl: (52) Empty reply from server")
+  end
+
+  def follow(host : String, command : Flint::Command, &block : String -> Nil) : Nil
+  end
+
+  def attach(host : String, command : Flint::Command, tty : Bool) : Int32
+    0
+  end
+end
+
 describe Flint::Caddy do
+  it "looks again when the answer to a change was cut, and gives up in the end" do
+    config = Flint::Config.parse(FULL)
+    route = Flint::Caddy.route(config, config.proxy || raise("no proxy"))
+    caddy = CutOff.new(route)
+    Flint::Caddy.new(caddy, pause: Time::Span.zero).set("web1", "shop", false, "http", route)
+    caddy.asked.should eq %w[GET POST GET]
+    expect_raises(Flint::Caddy::Unanswered, "web1") do
+      Flint::Caddy.new(CutOff.new(route, always: true), pause: Time::Span.zero).set("web1", "shop", false, "http", route)
+    end
+  end
+
   it "sends a route only when it differs" do
     config = Flint::Config.parse(FULL)
     route = Flint::Caddy.route(config, config.proxy || raise("no proxy"))

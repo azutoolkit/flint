@@ -70,6 +70,7 @@ module Flint
         .field("roles", Table.new(/\A[a-z][a-z0-9]{0,19}\z/, "a role name of lower-case letters and digits", role, "What runs where", min: 1), required: true)
         .field("proxy", proxy)
         .field("env", env, default: "{}")
+        .field("volumes", List.new(Text.new("", /\A(?:[A-Za-z0-9][A-Za-z0-9_.-]+|\/[^:]*):\/[^:]+(?::ro)?\z/, "a volume such as shop-data:/data"), "What outlives a release: `name:/path` or `/on/the/host:/path`. Every host has its own", unique: true), default: "[]")
         .field("secrets", secrets, default: "{}")
         .field("migrate", migrate)
         .field("deploy", deploy, default: "{}")

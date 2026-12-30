@@ -52,24 +52,32 @@ module Flint
       }.to_json)
     end
 
-    # Prints the status code on the first line, then the body.
+    # Caddy did not answer: it opens its admin socket anew with every change, and another service's deploy just made one.
+    class Unanswered < Error
+    end
+
+    ATTEMPTS = 8
+
+    # Prints the status code on the first line, then the body. 000 is a connection that was cut or not yet possible.
     REQUEST = <<-'SH'
       body=$(mktemp); trap 'rm -f "$body"' EXIT
+      cut() { case $? in 7|52|55|56) ;; *) exit 1 ;; esac; }
       if [ "$2" = GET ] || [ "$2" = DELETE ]; then
-        code=$(curl -sS --max-time 30 --unix-socket "$1" -X "$2" -o "$body" -w '%{http_code}' "http://localhost$3")
+        code=$(curl -sS --max-time 30 --unix-socket "$1" -X "$2" -o "$body" -w '%{http_code}' "http://localhost$3") || cut
       else
         code=$(curl -sS --max-time 30 --unix-socket "$1" -X "$2" -o "$body" -w '%{http_code}' \
-          -H 'Content-Type: application/json' -H 'Expect:' --data-binary @- "http://localhost$3")
+          -H 'Content-Type: application/json' -H 'Expect:' --data-binary @- "http://localhost$3") || cut
       fi
       echo "$code"; cat "$body"
       SH
 
-    def initialize(@transport : Transport)
+    def initialize(@transport : Transport, @pause : Time::Span = 500.milliseconds)
     end
 
     private def request(host : String, method : String, path : String, body : String? = nil) : {Int32, String}
       answer = @transport.run!(host, Command.script(REQUEST, [SOCKET, method, path], body))
       code, _, text = answer.partition('\n')
+      raise Unanswered.new("Caddy on #{host} does not answer. Run `flint setup`") if code == "000"
       {code.to_i, text}
     end
 
@@ -90,7 +98,17 @@ module Flint
     end
 
     # Makes the route on `server` what `route` says; nil removes it. Nothing is sent when it is so already.
+    # An answer that was cut leaves open whether the change was made, so it starts over by looking.
     def set(host : String, service : String, canary : Bool, server : String, route : JSON::Any?) : Nil
+      (1..ATTEMPTS).each do |attempt|
+        return apply(host, service, canary, server, route)
+      rescue error : Unanswered
+        raise error if attempt == ATTEMPTS
+        sleep @pause
+      end
+    end
+
+    private def apply(host : String, service : String, canary : Bool, server : String, route : JSON::Any?) : Nil
       found = find(host, service, canary)
       return if found.try(&.last) == route && (route.nil? || found.try(&.first) == server)
       id = "/id/#{Caddy.route_id(service, canary)}"

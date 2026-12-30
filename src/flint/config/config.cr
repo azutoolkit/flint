@@ -107,6 +107,7 @@ module Flint
     getter roles : Hash(String, Role)
     getter proxy : Proxy?
     getter env : Environment
+    getter volumes : Array(String) = [] of String
     getter secrets : SecretSource
     getter migrate : Migrate?
     getter deploy : Rollout

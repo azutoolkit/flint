@@ -134,7 +134,7 @@ deploy: {{ health_timeout: 8s, drain_timeout: 10s, retain_releases: 2{deploy} }}
         return subprocess.Popen([FLINT, *args], cwd=cwd or self.dir, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
     def flint(self, *args, code=0, cwd=None):
-        process = self.start(*args, "--json", cwd=cwd)
+        process = self.start(args[0], "--json", *args[1:], cwd=cwd)
         output, progress = process.communicate(timeout=170)
         if process.returncode != code:
             raise AssertionError(f"flint {' '.join(args)}: exit code {process.returncode}, not {code}\n{output}\n{progress}")

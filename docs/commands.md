@@ -7,9 +7,14 @@
 | `flint rollback [RELEASE] [--plan]` | Put an older release live again; the one before when none is named |
 | `flint promote [ID]`, `flint abort [ID]` | Let the release at the canary gate through, or take it away. `abort` also undoes a deploy that was stopped |
 | `flint status` | What runs where, who holds the lock, the last deploys |
+| `flint logs [ROLE] [--lines COUNT] [--since WHEN] [--follow]` | What the containers of every host print, in one stream. `--follow` goes on through a deploy |
+| `flint exec [--role ROLE] -- PROGRAM ...` | Run a program in a running container; on a terminal it is interactive: `flint exec -- sh` |
 | `flint lock [status\|release] [--yes]` | Show the lock, or remove one that was left behind |
 | `flint config [--schema]` | Check `deploy.yml` and show it with its defaults, or print its JSON Schema |
 | `flint version` | |
+
+`logs` and `exec` are about the release that serves; `--release ID` names another one and `--host HOST` one host.
+`flint logs migrate` shows the last migration. Neither hides secrets that the app itself prints.
 
 `--config FILE` names another `deploy.yml`, such as one for staging. `--verbose` shows everything the steps print; it
 is also kept in `.flint/state.db`. `flint <command> --help` has the rest.

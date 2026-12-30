@@ -36,6 +36,7 @@ module Flint
       options = ["--network", Names::NETWORK, "--log-driver", "local", "--log-opt", "max-size=10m", "--log-opt", "max-file=5"]
       {Names::LABEL_SERVICE => config.service, Names::LABEL_ROLE => role, Names::LABEL_RELEASE => plan.release, Names::LABEL_VERSION => plan.version}
         .each { |label, value| options << "--label" << "#{label}=#{value}" }
+      config.volumes.each { |volume| options << "--volume" << volume }
       options << "--restart" << "unless-stopped" unless role == Names::MIGRATE
       clear.each { |name, value| options << "--env" << "#{name}=#{value}" }
       config.env.secret.each { |name| options << "--env" << name }

@@ -18,7 +18,9 @@ describe Flint::CLI do
       end
 
       it "answers one JSON document for a wrong call" do
-        code, output, _ = run_flint(command.name, "--json", "too", "many", "arguments", "here")
+        # Any number of arguments is right for some; none is wrong for those.
+        any = command.arity.end == Int32::MAX
+        code, output, _ = any ? run_flint(command.name, "--json") : run_flint(command.name, "--json", "too", "many", "arguments", "here")
         code.should eq 2
         JSON.parse(output)["ok"].as_bool.should be_false
       end

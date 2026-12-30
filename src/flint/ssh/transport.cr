@@ -26,6 +26,13 @@ module Flint
       result.stdout
     end
 
+    # Runs a command that goes on until its stdin ends, which is when Flint does, and hands over each line it prints.
+    # `Unreachable` when the connection breaks.
+    abstract def follow(host : String, command : Command, &block : String -> Nil) : Nil
+
+    # Runs the command on this terminal, or on Flint's own stdin and stdout, and answers its exit code.
+    abstract def attach(host : String, command : Command, tty : Bool) : Int32
+
     # Logs out of the host; the next command logs in again.
     def disconnect(host : String) : Nil
     end
@@ -70,6 +77,23 @@ module Flint
       raise Saga::Unreachable.new("#{host}: no answer in #{command.timeout.total_seconds.to_i}s")
     rescue File::NotFoundError
       raise Error.new("The program ssh is not installed on this machine")
+    end
+
+    def follow(host : String, command : Command, &block : String -> Nil) : Nil
+      @used << host
+      Process.run(arguments(host).first, arguments(host).skip(1) << command.to_shell, error: Process::Redirect::Inherit) do |process|
+        process.output.each_line { |line| block.call(line.scrub) }
+      end
+      raise Saga::Unreachable.new("#{host}: the connection broke") if $?.exit_code? == 255
+    end
+
+    def attach(host : String, command : Command, tty : Bool) : Int32
+      # Not over the shared connection: the first use of a value wins in ssh, and a terminal should end with its program.
+      argv = arguments(host).insert(1, "-o").insert(2, tty ? "RequestTTY=force" : "RequestTTY=no").insert(3, "-S").insert(4, "none")
+      status = Process.run(argv.first, argv.skip(1) << command.to_shell, input: Process::Redirect::Inherit, output: Process::Redirect::Inherit,
+        error: Process::Redirect::Inherit)
+      raise Saga::Unreachable.new("#{host}: the connection failed or broke") if status.exit_code? == 255
+      status.exit_code? || 128 + (status.exit_signal?.try(&.value) || 0)
     end
 
     private def explain(result : Result) : String

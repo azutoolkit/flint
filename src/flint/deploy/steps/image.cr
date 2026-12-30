@@ -15,6 +15,18 @@ module Flint
       config.builder.args.each { |name, value| argv << "--build-arg" << "#{name}=#{value}" }
       argv << File.expand_path(config.builder.context, @context.dir)
       execute(argv, "The build failed", log)
+      check_volumes
+    end
+
+    # Docker gives a VOLUME without a name a new, empty one for each container: what the app wrote there would be gone
+    # with the next release.
+    private def check_volumes : Nil
+      config = @context.config
+      answer = Exec.run(["docker", "image", "inspect", "--format", "{{json .Config.Volumes}}", @context.plan.image])
+      kept = JSON.parse(answer.success? ? answer.stdout : "null").as_h?.try(&.keys) || [] of String
+      lost = kept.map(&.rchop('/')).reject { |path| config.volumes.any? { |volume| volume.split(':')[1].rchop('/') == path } }
+      return if lost.empty?
+      raise Error.new("The image keeps data in #{lost.join(", ")} (VOLUME), and each release would start with none of it. Name a volume in deploy.yml:\nvolumes: [#{lost.map { |path| "#{config.service}-#{File.basename(path)}:#{path}" }.join(", ")}]")
     end
 
     def effect : String

@@ -1,7 +1,7 @@
 """End to end: the real binary against two servers. `python3 spec/e2e/run.py [scenario ...]`; KEEP=1 leaves the lab up.
 
 Every scenario deploys a service of its own to the same two servers, and they all run at once."""
-import base64, concurrent.futures, os, re, shutil, signal, socket, sys, threading, time, traceback, urllib.error
+import base64, concurrent.futures, os, re, shutil, signal, socket, subprocess, sys, threading, time, traceback, urllib.error
 import lab
 from lab import HOSTS, App, address, on, sh, wait
 
@@ -61,7 +61,8 @@ def nobody_notices():
         second = app.deploy()
         third = app.deploy()["release"]
         back = app.flint("rollback")
-    equal(old.recv(100), b"\x88\x02\x03\xe9", "the old WebSocket's last frame")
+    # 1012 is the app's own code; Caddy adds a frame with 1001, which would come alone if it had cut the connection.
+    equal(old.recv(100)[:4], b"\x88\x02\x03\xf4", "the old WebSocket's close frame")
     equal(quick.failures + slow.failures, [], "failed requests")
     assert quick.count > 500 and len(quick.releases) == 3, (quick.count, quick.releases)
     equal(second["previous"], first)
@@ -185,13 +186,56 @@ def two_at_once():
     first = app.start("deploy", "--json")
     wait("the lock", lambda: on(A, "readlink /var/lib/flint/services/twice/lock"))
     assert "is locked" in app.flint("deploy", code=1)["error"]
-    output, progress = first.communicate(timeout=60)
+    output, progress = first.communicate(timeout=170)
     equal(first.returncode, 0, progress)
     on(A, "ln -sn '261229-000000-aaaa nobody@nowhere' /var/lib/flint/services/twice/lock")
     assert "nobody@nowhere" in app.flint("deploy", code=1)["error"]
     app.flint("lock", "release", code=2)
     app.flint("lock", "release", "--yes")
     app.deploy()
+
+
+def logs_exec_and_volumes():
+    app = App("look")
+    file = app.dir / "deploy.yml"
+    file.write_text(file.read_text() + "volumes: [look-data:/data]\n")
+    first = app.deploy()["release"]
+    lines = app.flint("logs", "web")["lines"]
+    equal(sorted((line["host"], line["text"]) for line in lines if "serving" in line["text"]), [(host, f"serving as {first}") for host in HOSTS])
+    # What the app itself prints is shown as it is.
+    assert f"migrating with {App.SECRET}" in app.start("logs", "migrate").communicate(timeout=60)[0]
+
+    # The program gets its words, the app's environment and what is piped in; its exit code comes back.
+    answer = app.flint("exec", "--", "sh", "-c", "echo $DATABASE_URL | wc -c; echo 'a  b' > /data/kept")
+    equal(answer["stdout"].strip(), str(len(App.SECRET) + 1))
+    equal(app.flint("exec", "--", "sh", "-c", "exit 7", code=1)["exit_code"], 7)
+    piped = subprocess.run([lab.FLINT, "exec", "--", "sh", "-c", "tr a-z A-Z"], cwd=app.dir, input="through", capture_output=True, text=True, timeout=60)
+    equal((piped.returncode, piped.stdout), (0, "THROUGH"), piped.stderr)
+
+    # Following goes on through a deploy, and leaves nothing behind on the hosts.
+    follow = app.start("logs", "web", "--follow", "--lines", "1")
+    seen = []
+    threading.Thread(target=lambda: [seen.append(line) for line in follow.stdout], daemon=True).start()
+    wait("the first release's lines", lambda: sum(first in line for line in seen) == 2)
+    second = app.deploy()["release"]
+    wait("the second release's lines", lambda: sum(second in line for line in seen) == 2)
+    follow.send_signal(signal.SIGINT)
+    equal(follow.wait(20), 130, "a followed log that is stopped")
+    for host in HOSTS:
+        wait(f"no process left on {host}", lambda: "docker logs" not in sh("docker", "exec", host, "ps", "-eo", "args"))
+
+    # What was written to the volume is there in the next release.
+    equal(app.flint("exec", "--", "cat", "/data/kept")["stdout"], "a  b\n")
+
+
+def a_volume_without_a_name():
+    app = App("lost", hosts=[A], worker=False)
+    with open(app.dir / "Dockerfile", "a") as file:
+        file.write("VOLUME /data\n")
+    answer = app.deploy(code=1)
+    equal(answer["status"], "undone")
+    assert "lost-data:/data" in answer["reason"], answer
+    free(app)
 
 
 def old_releases_go():
@@ -236,7 +280,7 @@ def a_bare_server():
 
 
 SCENARIOS = [nobody_notices, failures_are_undone, a_failed_swap_goes_back, killed_and_resumed, stopped_with_ctrl_c, canary_gate,
-             two_at_once, old_releases_go, https, a_bare_server]
+             two_at_once, logs_exec_and_volumes, a_volume_without_a_name, old_releases_go, https, a_bare_server]
 
 
 def the_proxy_comes_back():

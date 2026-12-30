@@ -46,9 +46,9 @@ def migrate():
 
 
 def stop(*_):
-    # As Azu does it: a close frame to every WebSocket (1001, going away), then the requests in flight, then the end.
+    # As Azu does it: a close frame to every WebSocket (1012 here, to tell it from Caddy's 1001), then the requests in flight, then the end.
     for socket in sockets:
-        socket.sendall(b"\x88\x02\x03\xe9")
+        socket.sendall(b"\x88\x02\x03\xf4")
     threading.Thread(target=server.shutdown).start()
 
 
@@ -61,6 +61,7 @@ if __name__ == "__main__":
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
         while True:
             time.sleep(1)
+    print("serving as", os.environ["FLINT_RELEASE"], flush=True)
     server = ThreadingHTTPServer(("", int(os.environ["PORT"])), App)
     server.daemon_threads = False
     signal.signal(signal.SIGTERM, stop)
