@@ -49,9 +49,20 @@ module Flint
     struct TLS
       include JSON::Serializable
       getter mode : String
+      getter node : String?
+      getter addresses = {} of String => String
 
       def auto? : Bool
         mode == "auto"
+      end
+
+      def edge? : Bool
+        mode == "edge"
+      end
+
+      # Whether visitors come with HTTPS to a server of Flint's.
+      def https? : Bool
+        auto? || edge?
       end
     end
 
@@ -243,9 +254,19 @@ module Flint
       end
       found << {"roles.#{proxy.role}", "the proxied role needs a port"} unless role.port
       if role.hosts.size > 1 && proxy.tls.auto?
-        found << {"proxy.tls", "#{role.hosts.size} web hosts cannot each get the certificate of #{proxy.host}: use one host, or mode off behind a load balancer that has TLS"}
+        found << {"proxy.tls", "#{role.hosts.size} web hosts cannot each get the certificate of #{proxy.host}: use one host, mode edge, or mode off behind a load balancer that has TLS"}
       end
+      edge_conflicts(proxy.tls, role, found)
       found << {"proxy.canary_host", "it is the same as host"} if proxy.canary_host == proxy.host
+    end
+
+    private def edge_conflicts(tls : TLS, role : Role, found : Array({String, String})) : Nil
+      return found << {"proxy.tls", "node and addresses are for mode edge"} if !tls.edge? && (tls.node || !tls.addresses.empty?)
+      return unless tls.edge?
+      found << {"proxy.tls", "mode edge needs a node: the server that visitors reach"} unless tls.node
+      tls.addresses.each_key do |host|
+        found << {"proxy.tls.addresses.#{host}", "#{host} is no host of the proxied role"} unless role.hosts.includes?(host)
+      end
     end
 
     private def snapshot_conflicts(migrate : Migrate, found : Array({String, String})) : Nil
@@ -261,6 +282,7 @@ module Flint
 
     private def preview_conflicts(preview : Preview, found : Array({String, String})) : Nil
       found << {"preview", "there is no proxy, so nobody could see a preview"} unless proxy
+      found << {"preview.tls", "a preview has one server: use mode auto or off"} if preview.tls.edge? || preview.tls.node
       preview.addresses.each do |variable, name|
         type = accessories[name]?.try(&.type)
         found << {"preview.addresses.#{variable}", "there is no accessory #{name}"} unless type
@@ -311,12 +333,22 @@ module Flint
 
     # Every machine that `flint setup` makes ready.
     def machines : Array(String)
-      (hosts + [builder.host, preview.try(&.host)].compact + accessories.values.map(&.host)).uniq
+      (all_hosts + [builder.host, preview.try(&.host)].compact + accessories.values.map(&.host)).uniq
     end
 
     # Every host, in one order, so two deploys that lock several hosts cannot wait for each other.
     def hosts : Array(String)
       roles.values.flat_map(&.hosts).uniq!.sort!
+    end
+
+    # The hosts, and the server in front of them.
+    def all_hosts : Array(String)
+      (hosts + [edge].compact).uniq!.sort!
+    end
+
+    # The server that has the certificate for several web hosts.
+    def edge : String?
+      proxy.try { |proxy| proxy.tls.node if proxy.tls.edge? }
     end
 
     # The hosts that get public traffic.
@@ -326,7 +358,7 @@ module Flint
 
     # Whether the host needs the proxy.
     def proxied?(host : String) : Bool
-      web_hosts.includes?(host) || preview.try(&.host) == host
+      web_hosts.includes?(host) || edge == host || preview.try(&.host) == host
     end
 
     # The host that keeps the copy of every saga's journal.

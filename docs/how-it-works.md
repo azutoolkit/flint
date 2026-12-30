@@ -14,6 +14,7 @@
 | `canary-route`, `canary`, `gate` | web hosts | only with `canary_gate`: serve the release at `canary_host`, and wait for `flint promote` | take it away |
 | `route` | web hosts | tell the proxy about `proxy.host`, when it does not know it | put the old route back |
 | `swap` | web hosts | send everyone to the new release | send everyone back |
+| `edge` | the server in front | only with `tls.mode: edge`: spread the traffic over the web hosts, when it does not yet | put the old route back |
 | `roll-<role>` | that role's hosts | start the new container, see it stay up, stop the old | start the old again |
 | | | **The release is live. From here on nothing is undone** | |
 | `drain` | every host | stop the old containers, with `drain_timeout` to finish | |
@@ -79,8 +80,9 @@ The proxy's admin interface has no password, so it is a socket that only the ssh
 
 ## Limits
 
-- **TLS by itself needs a single web host.** With several, put a load balancer that has the certificate in front, and
-  set `tls: { mode: off }`.
+- **Certificates are on one server per service**: the web host, or with several the
+  [`edge`](deploy-yml.md#several-web-hosts). Two servers that both answer for a name need a load balancer in front that
+  has the certificate, and `tls: { mode: off }`.
 - **A host that you take out of `deploy.yml` is not cleaned up.** Its containers run on until you stop them:
   `docker rm -f $(docker ps -aq --filter label=flint.service=shop)` on that host.
 - All hosts of a service have one architecture.

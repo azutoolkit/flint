@@ -174,7 +174,7 @@ module Flint::Commands
       @previous, @version, @reason = plan.previous, plan.version, state.reason
       @problems = state.errors.map { |(step, target), message| Problem.new(step, target, message) }
       if proxy = plan.config.proxy
-        scheme = proxy.tls.auto? ? "https" : "http"
+        scheme = proxy.tls.https? ? "https" : "http"
         @url = "#{scheme}://#{proxy.host}"
         @canary_url = "#{scheme}://#{proxy.canary_host}" if status.waiting?
       end

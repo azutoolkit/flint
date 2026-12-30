@@ -18,7 +18,7 @@ module Flint::Commands
     end
 
     def work : Nil
-      facts = FanOut.map(config.hosts, config.deploy.parallel) { |host| ask(host) }
+      facts = FanOut.map(config.all_hosts, config.deploy.parallel) { |host| ask(host) }
       history = mirror.list(HISTORY) rescue [] of SagaMirror::Copy
       return stdout.puts(document(facts, history)) if json?
       facts.each { |fact| show(fact) }
@@ -35,8 +35,9 @@ module Flint::Commands
 
     private def show(fact : HostFacts | String) : Nil
       return stdout.puts("Not answering: #{fact}") if fact.is_a?(String)
-      stdout.puts "#{fact.host}: #{fact.release || "no release"} is live"
-      fact.missing(config.web_hosts.includes?(fact.host)).each { |what| stdout.puts "  missing: #{what} (run `flint setup`)" }
+      in_front = fact.host == config.edge && !config.hosts.includes?(fact.host)
+      stdout.puts "#{fact.host}: #{in_front ? "in front of #{config.web_hosts.join(", ")}" : "#{fact.release || "no release"} is live"}"
+      fact.missing(config.proxied?(fact.host)).each { |what| stdout.puts "  missing: #{what} (run `flint setup`)" }
       fact.lock.try { |lock| stdout.puts "  locked by #{lock}" }
       containers = fact.containers.sort_by { |container| {container.role, container.release} }
       table(containers.map { |container| [container.role, container.release, container.version, container.state] })
@@ -56,8 +57,8 @@ module Flint::Commands
     end
 
     private def document(facts : Array(HostFacts | String), history : Array(SagaMirror::Copy)) : String
-      hosts = facts.zip(config.hosts).map do |fact, host|
-        fact.is_a?(String) ? {host: host, error: fact} : {host: host, release: fact.release, lock: fact.lock, missing: fact.missing(config.web_hosts.includes?(host)), containers: fact.containers}
+      hosts = facts.zip(config.all_hosts).map do |fact, host|
+        fact.is_a?(String) ? {host: host, error: fact} : {host: host, release: fact.release, lock: fact.lock, missing: fact.missing(config.proxied?(host)), containers: fact.containers}
       end
       deploys = history.map do |copy|
         plan = Plan.from_json(copy.plan)
@@ -108,7 +109,7 @@ module Flint::Commands
     end
 
     private def holders : Hash(String, String?)
-      facts = FanOut.map(config.hosts, config.deploy.parallel) { |host| HostFacts.ask(transport, host, config.service) }
+      facts = FanOut.map(config.all_hosts, config.deploy.parallel) { |host| HostFacts.ask(transport, host, config.service) }
       facts.to_h { |fact| {fact.host, fact.lock} }
     end
 

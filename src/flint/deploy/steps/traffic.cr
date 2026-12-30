@@ -12,7 +12,15 @@ module Flint
     def run(target : String, log : Log) : Nil
       found = caddy.find(target, service, @canary)
       script(target, SAVE, [before, found.to_json])
-      caddy.set(target, service, @canary, Caddy.server(config), Caddy.route(config, proxy, @canary))
+      caddy.set(target, service, @canary, server, route)
+    end
+
+    protected def server : String
+      Caddy.server(config)
+    end
+
+    protected def route : JSON::Any
+      Caddy.route(config, proxy, @canary)
     end
 
     def undo(target : String, log : Log) : Nil
@@ -36,6 +44,39 @@ module Flint
 
     def undo_effect : String?
       "put the previous route of #{host_name} back"
+    end
+  end
+
+  # The server in front of several web hosts sends to all of them. It comes after the swap, when each of them answers;
+  # with most deploys nothing changes here.
+  class SetEdge < SetRoute
+    # From where Caddy will ask. $1 the host name, $2 the health path, then the addresses.
+    REACH = <<-'SH'
+      name=$1; path=$2; shift 2
+      for at in "$@"; do
+        tries=0
+        until problem=$(docker exec flint-caddy wget -q -T 5 -O /dev/null --header "Host: $name" --header "X-Forwarded-Proto: https" "http://$at$path" 2>&1); do
+          tries=$((tries + 1)); [ "$tries" -lt 5 ] || { echo "$at does not answer from here: $problem. Is port 80 open for this server, and the address right? proxy.tls.addresses names another" >&2; exit 1; }
+          sleep 1
+        done
+      done
+      SH
+
+    def run(target : String, log : Log) : Nil
+      script(target, REACH, [host_name, proxy.health] + Caddy.edge_addresses(config, proxy))
+      super
+    end
+
+    protected def server : String
+      "https"
+    end
+
+    protected def route : JSON::Any
+      Caddy.edge_route(config, proxy, @canary)
+    end
+
+    def effect : String
+      "spread the traffic of #{host_name} over #{config.web_hosts.join(", ")}, if it is not yet"
     end
   end
 

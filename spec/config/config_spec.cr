@@ -63,6 +63,9 @@ describe Flint::Config do
 
   it "says when settings do not fit together" do
     problems(MINIMAL.sub("[10.0.0.1]", "[10.0.0.1, 10.0.0.2]")).first.should contain "line 7: proxy.tls: 2 web hosts cannot each get"
+    problems(MINIMAL + "\n  tls: { mode: edge }").first.should contain "mode edge needs a node"
+    problems(MINIMAL + "\n  tls: { node: lb }").first.should contain "are for mode edge"
+    problems(MINIMAL + "\n  tls: { mode: edge, node: lb, addresses: { web9: 10.0.0.9 } }").first.should contain "web9 is no host of the proxied role"
     problems(MINIMAL.sub("      port: 4000\n", "").sub("    port: 4000\n", "")).first.should contain "the proxied role needs a port"
     problems(MINIMAL + "\nenv: { clear: { A: 1 }, secret: [A] }").first.should contain "A is also in env.clear"
     problems(MINIMAL + "\nregistry: { mode: direct, server: ghcr.io }").first.should contain "mode direct uses no registry"

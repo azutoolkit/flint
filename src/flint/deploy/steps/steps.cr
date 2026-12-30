@@ -8,7 +8,7 @@ module Flint
   # The steps of a plan, in order. They follow from the plan alone, so a resume on another machine builds the same ones.
   module Steps
     def self.for(context : Context) : Array(Saga::Step)
-      steps = [LockHosts.new(context, "lock", context.config.hosts)] of Saga::Step
+      steps = [LockHosts.new(context, "lock", context.config.all_hosts)] of Saga::Step
       if context.plan.kind.deploy?
         steps << BuildImage.new(context, "build")
         if context.config.registry.direct?
@@ -22,7 +22,7 @@ module Flint
       steps << Drain.new(context, "drain", context.config.hosts)
       steps << Prune.new(context, "prune", context.config.hosts)
       steps << CleanBuilder.new(context, "clean") if context.plan.kind.deploy?
-      steps << UnlockHosts.new(context, "unlock", context.config.hosts)
+      steps << UnlockHosts.new(context, "unlock", context.config.all_hosts)
     end
 
     # Everything up to the swap: the new release runs and is healthy before anyone is sent to it.
@@ -40,12 +40,18 @@ module Flint
 
       steps << CheckHealth.new(context, "health", web.hosts, port)
       if config.deploy.canary_gate? && context.plan.kind.deploy?
-        steps << SetRoute.new(context, "canary-route", web.hosts, canary: true)
-        steps << Swap.new(context, "canary", web.hosts, port, canary: true)
+        expose(context, steps, web.hosts, port, canary: true)
         steps << Saga::Gate.new("gate", "wait for `flint promote`; the release is at #{proxy.canary_host}")
       end
-      steps << SetRoute.new(context, "route", web.hosts)
-      steps << Swap.new(context, "swap", web.hosts, port)
+      expose(context, steps, web.hosts, port)
+    end
+
+    private def self.expose(context : Context, steps : Array(Saga::Step), hosts : Array(String), port : Int32, canary : Bool = false) : Nil
+      edge = context.config.edge
+      direct = hosts - [edge]
+      steps << SetRoute.new(context, canary ? "canary-route" : "route", direct, canary) unless direct.empty?
+      steps << Swap.new(context, canary ? "canary" : "swap", hosts, port, canary)
+      steps << SetEdge.new(context, canary ? "canary-edge" : "edge", [edge], canary) if edge
     end
 
     private def self.roles(context : Context, steps : Array(Saga::Step)) : Nil

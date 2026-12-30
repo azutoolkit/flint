@@ -43,8 +43,6 @@ module Flint
         [ -d "$home/before/$release" ] || continue
         printf '%s\n' "$kept" | grep -qx "$release" || docker image rm "$image:$release" >/dev/null 2>&1 </dev/null || true
       done
-      ls "$home/before" | sort -r | tail -n +21 | while read -r old; do rm -rf "$home/before/$old"; done
-      ls "$home/sagas" | sort -r | tail -n +101 | while read -r old; do rm -f "$home/sagas/$old"; done
       SH
 
     def run(target : String, log : Log) : Nil

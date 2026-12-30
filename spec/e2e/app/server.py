@@ -14,6 +14,8 @@ class App(BaseHTTPRequestHandler):
             return self.websocket()
         if self.path == "/health" and MODE == "sick":
             return self.answer(503, "sick")
+        if self.path == "/container":
+            return self.answer(200, os.uname().nodename)
         if self.path == "/slow":
             time.sleep(2)
         self.answer(200, os.environ["FLINT_RELEASE"])

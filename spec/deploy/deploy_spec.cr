@@ -91,6 +91,32 @@ describe "flint deploy" do
     end
   end
 
+  it "puts one server with the certificate in front of several" do
+    edge = FULL.sub("tls: { mode: off }", "tls: { mode: edge, node: lb, addresses: { web2: 10.0.0.2 } }")
+    checkout(edge) do |dir|
+      hosts = FakeHosts.new
+      # Another architecture does not matter for a server that runs nothing of the app.
+      hosts.facts["lb"] = FakeHosts::READY.sub("x86_64", "aarch64")
+      code, output, _ = run_on(hosts, dir, "deploy", "--plan", "--json")
+      code.should eq 0
+      steps = JSON.parse(output)["steps"].as_a.to_h { |step| {step["id"].as_s, step["targets"].as_a.map(&.as_s)} }
+      steps.keys.should eq %w[lock build push pull boot migrate health route swap edge roll-worker drain prune clean unlock]
+      steps.values_at("lock", "pull", "route", "edge", "unlock").map(&.join(' ')).should eq({"lb web1 web2", "web1 web2", "web1 web2", "lb", "lb web1 web2"})
+
+      plan = plan(edge)
+      proxy = plan.config.proxy.should_not be_nil
+      dials = ->(config : Flint::Config) { Flint::Caddy.edge_route(config, proxy)["handle"][0]["upstreams"].as_a.map(&.["dial"].as_s) }
+      dials.call(plan.config).should eq %w[web1:80 10.0.0.2:80]
+      Flint::Caddy.server(plan.config).should eq "http"
+
+      # A web host in front of the others serves its own app without the way over port 80, and gets one route only.
+      own = plan(edge.sub("node: lb", "node: web1"))
+      dials.call(own.config).should eq ["{file./run/flint/upstreams/shop}", "10.0.0.2:80"]
+      found = Flint::Steps.for(context(hosts, dir, own)).to_h { |step| {step.id, step.targets} }
+      found.values_at("route", "swap", "edge").map(&.join(' ')).should eq({"web2", "web1 web2", "web1"})
+    end
+  end
+
   it "sends the image over SSH when there is no registry" do
     direct = FULL.sub(/registry: .*/, "registry: { mode: direct }").sub("ghcr.io/acme/shop", "shop")
     checkout(direct) do |dir|

@@ -48,7 +48,27 @@ Leave it out for an app without a public side.
 | `role` | `web` | The role that gets the traffic |
 | `health` | `/health` | A path that answers `200` once the app can take traffic |
 | `canary_host` | `canary.<host>` | Where a release that waits at the gate is reached. It needs a DNS record |
-| `tls` | `{ mode: auto }` | `auto`: a certificate from Let's Encrypt, for one web host. `off`: plain HTTP, behind a load balancer that has the certificate |
+| `tls` | `{ mode: auto }` | `auto`: a certificate from Let's Encrypt, for one web host. `edge`: for several, [below](#several-web-hosts). `off`: plain HTTP, behind a load balancer that has the certificate |
+
+### Several web hosts
+
+Only one server can answer Let's Encrypt for a name, so one stands in front of the others:
+
+```yaml
+proxy:
+  host: shop.example.com
+  tls: { mode: edge, node: web1, addresses: { web2: 10.0.0.2 } }
+```
+
+`node` is the server that `proxy.host` points to in DNS. It gets the certificate and sends each request to the web host
+with the least to do; one that does not answer is left out for a while. It can be a web host itself or a server
+of its own, which `flint setup` prepares like the others. `addresses` says where the node reaches a web host whose name
+under `roles` it cannot resolve, such as a name from your `~/.ssh/config`. A deploy checks that before it sends anyone.
+
+The way from the node to the web hosts is plain HTTP on port 80, so it belongs in a private network: the app is
+told the visitor's address and HTTPS only when the node comes from a private address, and nobody else should reach port 80 of the
+web hosts. When the node is down, the app is too. `mode: off` behind the load balancer of your cloud does not have that
+weakness.
 
 ## `env`
 
@@ -142,7 +162,7 @@ installs Docker there. A build takes processor time and memory from whatever els
 | `host` | required | The server the previews run on, best not one that serves the app |
 | `domain` | required | A preview is at `<name>.<domain>`. Point `*.<domain>` at the host |
 | `ttl` | `7d` | How long after its last `up` a preview goes by itself, from `1h` to `90d` |
-| `tls` | `{ mode: auto }` | As under `proxy` |
+| `tls` | `{ mode: auto }` | As under `proxy`, `auto` or `off` |
 | `env` | none | Values that differ from `env`. A name of `env.secret` can be here too |
 | `secrets` | `{ file: .flint/preview.env }` | Where a preview's secrets are read: a `file` or a `command` |
 | `addresses` | none | Which variable gets the address of which accessory: `{ DATABASE_URL: db }` |

@@ -28,7 +28,9 @@ module Flint
         .field("command", command)
 
       tls = Record.new("Certificates")
-        .field("mode", Choice.new(%w[auto off], "auto: Let's Encrypt, for one web host; off: plain HTTP, behind a proxy that has TLS"), default: "auto")
+        .field("mode", Choice.new(%w[auto edge off], "auto: Let's Encrypt, for one web host; edge: one server has the certificate and spreads the traffic over the web hosts; off: plain HTTP, behind a proxy that has TLS"), default: "auto")
+        .field("node", Text.new("edge: the server that visitors reach. It can be one of the web hosts", HOSTNAME, "a host name or an IPv4 address"))
+        .field("addresses", Table.new(HOSTNAME, "a host of the proxied role", Text.new("", HOSTNAME, "a host name or an IPv4 address"), "edge: where the node reaches a web host, when that is not its name under `roles`"), default: "{}")
 
       proxy = Record.new("The public side of the app")
         .field("role", Text.new("The role that gets the traffic"), default: "web")

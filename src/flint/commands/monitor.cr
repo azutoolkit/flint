@@ -44,7 +44,7 @@ module Flint::Commands
     end
 
     private def read : Array(Answer)
-      hosts = (config.hosts + config.accessories.values.map(&.host)).uniq
+      hosts = (config.all_hosts + config.accessories.values.map(&.host)).uniq
       FanOut.map(hosts, config.deploy.parallel) { |host| ask(host).as(Answer) }
     end
 

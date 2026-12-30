@@ -13,7 +13,7 @@ module Flint
     getter notes = [] of String
 
     def initialize(@config : Config, @transport : Transport)
-      @facts = FanOut.map(@config.hosts, @config.deploy.parallel) { |host| HostFacts.ask(@transport, host, @config.service) }
+      @facts = FanOut.map(@config.all_hosts, @config.deploy.parallel) { |host| HostFacts.ask(@transport, host, @config.service) }
     end
 
     def self.who : String
@@ -39,8 +39,8 @@ module Flint
       check_hosts
       raise Error.new("#{deployed.release} is the release that is live") if deployed.release == previous
       old = deployed.config.with_rollout_of(config)
-      unless old.hosts == config.hosts
-        raise Error.new("#{deployed.release} ran on #{old.hosts.join(", ")}, and deploy.yml now says #{config.hosts.join(", ")}. Deploy the old commit instead")
+      unless old.all_hosts == config.all_hosts
+        raise Error.new("#{deployed.release} ran on #{old.all_hosts.join(", ")}, and deploy.yml now says #{config.all_hosts.join(", ")}. Deploy the old commit instead")
       end
       gone = old.roles.flat_map { |name, role| role.hosts.reject { |host| fact(host).release?(deployed.release, name) }.map { |host| "#{name} on #{host}" } }
       raise Error.new("The containers of #{deployed.release} are gone (#{gone.join(", ")}). Deploy its commit #{deployed.version} instead") unless gone.empty?
@@ -68,7 +68,7 @@ module Flint
 
     private def check_hosts : Nil
       missing = facts.compact_map do |fact|
-        list = fact.missing(proxied: config.web_hosts.includes?(fact.host))
+        list = fact.missing(proxied: config.proxied?(fact.host))
         "#{fact.host} lacks #{list.join(", ")}" unless list.empty?
       end
       raise Error.new("Not ready: #{missing.join("; ")}. Run `flint setup`") unless missing.empty?
@@ -87,9 +87,10 @@ module Flint
 
     # The image has one architecture, so the hosts do too.
     private def platform : String
-      found = facts.map(&.platform).uniq!
+      running = facts.select { |fact| config.hosts.includes?(fact.host) }
+      found = running.map(&.platform).uniq!
       if found.size > 1
-        raise Error.new("The hosts have different architectures: #{facts.map { |fact| "#{fact.host} #{fact.platform}" }.join(", ")}")
+        raise Error.new("The hosts have different architectures: #{running.map { |fact| "#{fact.host} #{fact.platform}" }.join(", ")}")
       end
       wanted = config.builder.platform
       raise Error.new("builder.platform is #{wanted}, and the hosts are #{found.first}") if wanted && wanted != found.first

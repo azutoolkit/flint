@@ -55,6 +55,28 @@ module Flint
       }.to_json)
     end
 
+    # The route on the server in front of several web hosts: each has the same service behind its own port 80. The one it
+    # is on itself is reached directly, so that plain HTTP there still leads to HTTPS.
+    def self.edge_route(config : Config, proxy : Config::Proxy, canary : Bool = false) : JSON::Any
+      route = route(config, proxy, canary).as_h
+      handle = route["handle"][0].as_h
+      own = config.web_hosts.includes?(config.edge) ? handle["upstreams"].as_a : [] of JSON::Any
+      others = edge_addresses(config, proxy).map { |address| {dial: address} }
+      balance = {
+        upstreams:      own + JSON.parse(others.to_json).as_a,
+        load_balancing: {selection_policy: {policy: "least_conn"}, try_duration: "5s"},
+        # A host that does not answer, or whose app is gone, is left out for a while.
+        health_checks: {passive: {fail_duration: "10s", max_fails: 3, unhealthy_status: [502]}},
+      }
+      route["handle"] = JSON.parse([handle.merge(JSON.parse(balance.to_json).as_h)].to_json)
+      JSON::Any.new(route)
+    end
+
+    # Where the edge reaches the web hosts besides itself.
+    def self.edge_addresses(config : Config, proxy : Config::Proxy) : Array(String)
+      (config.web_hosts - [config.edge]).map { |host| "#{proxy.tls.addresses[host]? || host}:80" }
+    end
+
     # Caddy did not answer: it opens its admin socket anew with every change, and another service's deploy just made one.
     class Unanswered < Error
     end

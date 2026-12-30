@@ -322,6 +322,41 @@ def https():
     equal(answer, "308 https://tls.example.com/x")
 
 
+def an_edge():
+    """Two web hosts behind one server that has the certificate; here one that Caddy makes itself."""
+    app = App("edge", worker=False)
+    file = app.dir / "deploy.yml"
+    settings = file.read_text().replace("mode: off", "mode: edge, node: " + A)
+    file.write_text(settings)
+    admin = "curl -sS --fail-with-body --unix-socket /var/lib/flint/caddy/run/admin.sock -H 'Content-Type: application/json'"
+    policy = '{"automation":{"policies":[{"subjects":["edge.example.com"],"issuers":[{"module":"internal"}]}]}}'
+    on(A, f"{admin} -X POST http://localhost/config/apps/tls -d '{policy}'")
+    # The edge cannot resolve a name that only the ssh configuration has: nobody is sent there.
+    lost = app.deploy("ok", 1)
+    equal((lost["status"], lost["problems"][0]["step"]), ("undone", "edge"))
+    assert "proxy.tls.addresses" in lost["reason"], lost["reason"]
+
+    file.write_text(settings.replace("node: " + A, f"node: {A}, addresses: {{ {B}: {address(B)} }}"))
+    release = app.deploy()
+    equal(release["url"], "https://edge.example.com")
+    ask = lambda path="/": sh("curl", "--noproxy", "*", "-sSk", "-w", " %{http_code}", "--resolve", f"edge.example.com:443:{address(A)}", f"https://edge.example.com{path}")
+    wait("the certificate", lambda: ask() == f"{release['release']} 200")
+    equal(len({ask("/container") for _ in range(20)}), 2, "containers that answer")
+    equal(sh("curl", "-sS", "-o", "/dev/null", "-w", "%{http_code} %{redirect_url}", "-H", "Host: edge.example.com", f"http://{address(A)}/x"), "308 https://edge.example.com/x")
+
+    # A host that is gone costs no request.
+    rule = f"DOCKER-USER -d {address(B)} -p tcp --dport 80 -j REJECT --reject-with tcp-reset"
+    on(A, f"sudo iptables -I {rule}")
+    equal({ask() for _ in range(20)}, {f"{release['release']} 200"})
+    on(A, f"sudo iptables -D {rule}")
+
+    # The edge no longer runs the app itself.
+    file.write_text(file.read_text().replace(f"hosts: [{A}, {B}]", f"hosts: [{B}]"))
+    second = app.deploy()["release"]
+    equal({ask() for _ in range(5)}, {f"{second} 200"})
+    equal(app.flint("status")["hosts"][0]["missing"], [])
+
+
 def a_bare_server():
     """Ubuntu with nothing but sshd: setup installs Docker, and the first deploy works."""
     name = "flint-e2e-bare1"
@@ -340,7 +375,7 @@ def a_bare_server():
 
 
 SCENARIOS = [previews, databases, a_snapshot_before_a_migration, nobody_notices, a_new_neighbour, failures_are_undone, a_failed_swap_goes_back, killed_and_resumed, stopped_with_ctrl_c, canary_gate,
-             two_at_once, logs_exec_and_volumes, a_volume_without_a_name, without_a_registry, a_builder, old_releases_go, https, a_bare_server]
+             two_at_once, logs_exec_and_volumes, a_volume_without_a_name, without_a_registry, a_builder, old_releases_go, https, an_edge, a_bare_server]
 
 
 def the_proxy_comes_back():

@@ -43,8 +43,15 @@ module Flint
   end
 
   class UnlockHosts < HostStep
+    # Notes that no deploy needs any more go too, also on a server that runs nothing of the service.
+    TIDY = <<-'SH'
+      ls "$1/before" | sort -r | tail -n +21 | while read -r old; do rm -rf "$1/before/$old"; done
+      ls "$1/sagas" | sort -r | tail -n +101 | while read -r old; do rm -f "$1/sagas/$old"; done
+
+      SH
+
     def run(target : String, log : Log) : Nil
-      script(target, LockHosts::RELEASE, [home, plan.id])
+      script(target, TIDY + LockHosts::RELEASE, [home, plan.id])
     end
 
     def tidying? : Bool
