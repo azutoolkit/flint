@@ -1,5 +1,7 @@
 # Flint
 
+![Flint: zero-downtime saga deploys and Azu dev telemetry](docs/assets/flint-hero.jpg)
+
 Flint deploys containers to your own Linux servers over SSH. It is one static binary with nothing to install or run on
 the servers but Docker. Every deploy is a saga: a written plan whose steps are recorded one by one, so it can be read
 beforehand, resumed after a crash, and undone when a step fails.
