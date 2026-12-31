@@ -6,7 +6,7 @@ shards:
 
   azu:
     git: https://github.com/azutoolkit/azu.git
-    version: 1.33.0
+    version: 1.39.0
 
   cql:
     git: https://github.com/azutoolkit/cql.git
