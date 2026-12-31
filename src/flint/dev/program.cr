@@ -24,8 +24,17 @@ module Flint::Dev
     # the development database would become the one that is deployed. Secrets come from deploy.yml's `secrets` instead.
     PASSED = /\A(PATH|HOME|USER|LOGNAME|SHELL|LANG|LC_\w+|TZ|TMPDIR|XDG_\w+|SSH_AUTH_SOCK|DOCKER_\w+|SSL_CERT_\w+|(https?|no|all)_proxy)\z/i
 
-    # A line of output shown at most.
-    TAIL = 40
+    # The lines of output shown at most: a plan is shown whole.
+    TAIL = 200
+
+    # One preview as `flint preview list --json` has it.
+    record Preview, name : String, url : String, version : String, running : Bool, expires_at : Time do
+      include JSON::Serializable
+    end
+
+    private record PreviewList, previews : Array(Preview) do
+      include JSON::Serializable
+    end
 
     class_property instance : Program { new }
 
@@ -34,6 +43,12 @@ module Flint::Dev
     @json = ""
     @seen : String? = nil
     @reading = Mutex.new
+
+    # What the server said last; nil until it was asked. Asking takes a connection to it, so a page never does.
+    getter previews : Array(Preview)? = nil
+    # Why it could not be asked.
+    getter previews_error : String? = nil
+    getter? asking = false
 
     def initialize(@dir : String = Dir.current, @name : String = ENV["FLINT"]?.presence || "flint")
     end
@@ -69,9 +84,26 @@ module Flint::Dev
         Process.new(@name, words, env: environment, clear_env: true, output: log, error: log, chdir: @dir)
       end
       @last_run = run = Run.new(words)
-      spawn { run.exit_code = process.wait.exit_code? || -1 }
+      spawn do
+        run.exit_code = process.wait.exit_code? || -1
+        ask_previews if words.first == "preview" && !words.includes?("--plan")
+      end
     rescue File::Error
       raise Failed.new(missing)
+    end
+
+    # Asks for the previews in a fiber of its own.
+    def ask_previews : Nil
+      return if @asking
+      @asking = true
+      spawn do
+        @previews = PreviewList.from_json(ask("preview", "list", "--json")).previews
+        @previews_error = nil
+      rescue ex : Failed | JSON::ParseException
+        @previews_error = ex.message
+      ensure
+        @asking = false
+      end
     end
 
     # The end of what the last command said.

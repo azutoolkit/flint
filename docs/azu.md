@@ -82,6 +82,11 @@ require "flint/dev"
 
 - It reads and does everything through the `flint` program, which has to be on the `PATH`, or named by the variable
   `FLINT`. So a button has the locks and checks of the command line, and the app links nothing more.
+- **Now** draws the newest deploy step by step from top to bottom, with each step on every server. While it goes on the page
+  follows it, and *Replay* plays a finished one again. **Deploys** is the history.
+- **Previews** deploys the current commit as a [preview](previews.md). Give it the number of a pull request and press *Show the
+  plan*; *Deploy the preview* appears under a plan that worked, and does just that. The previews on the server are listed when you
+  ask, since that takes a connection to it. *Take it away* removes one with its data.
 - Only a browser on the same machine can press a button, as with every other action of the dashboard. Nothing of it runs
   outside development.
 - **Your development settings do not reach a deploy.** The app has loaded `.env`, and flint takes a secret from its
