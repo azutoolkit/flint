@@ -169,16 +169,19 @@ module Flint::Dev
     end
 
     private def steps(entry : Entry) : Nil
-      workflow "deploy", "Steps of #{entry.id}", entry.steps.map { |step| flow_step(step) }
+      # Between two steps nothing is started, and still it goes on
+      workflow "deploy", "Steps of #{entry.id}", entry.steps.map { |step| flow_step(step, entry.gate) }, moving: !entry.settled?
     end
 
     # The host that is behind, or in trouble, says how far the step is.
-    private def flow_step(step : HistoryDocument::Step) : FlowStep
+    private def flow_step(step : HistoryDocument::Step, gate : String?) : FlowStep
+      return FlowStep.new(step.id, step.effect, Status::Warn, "waits for you") if step.id == gate
       telling = step.targets.max_by? { |target| TELLING.index(progress(target.progress)) || 0 }.try(&.progress) || "pending"
       notes = step.targets.map do |target|
         {progress(target.progress), "#{target.host}: #{words(target.progress)}#{target.error.try { |error| " (#{error})" }}"}
       end
-      FlowStep.new(step.id, step.effect, progress(telling), words(telling), notes)
+      running = step.targets.any?(&.progress.in?("started", "undoing"))
+      FlowStep.new(step.id, step.effect, progress(telling), words(telling), notes, running: running)
     end
 
     private def releases(history : HistoryDocument) : Nil

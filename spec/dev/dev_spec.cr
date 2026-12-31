@@ -52,7 +52,7 @@ describe Flint::Dev do
       html = panel.render
       panel.count.should eq 1
       html.should contain "web2: failed"
-      html.should contain "<li class='azd-flow-step' data-status='bad'>" # though web1 is done
+      html.should contain "<li class='azd-flow-step' data-state='failed'" # though web1 is done
       html.should contain "&lt;b&gt;no space left&lt;/b&gt;"
       html.should contain "pull web2 | full"
       html.should match /data-run='promote' data-value='#{WAITING}'/
@@ -62,6 +62,20 @@ describe Flint::Dev do
       html.should_not contain "data-run='resume'"
     end
     program(document("undoing")) { |flint, _| Flint::Dev::DeploymentsPanel.new(flint).render.should match /data-run='resume' data-value='#{WAITING}'/ }
+  end
+
+  it "follows a deploy that goes on, and says which step waits for a person" do
+    target = ->(progress : String) { [Flint::HistoryDocument::Target.new("web1", progress, nil)] }
+    steps = [Flint::HistoryDocument::Step.new("pull", "", target.call("done")), Flint::HistoryDocument::Step.new("gate", "", target.call("started")), Flint::HistoryDocument::Step.new("switch", "", target.call("pending"))]
+    states = ->(status : String, gate : String?) do
+      deploy = Flint::HistoryDocument::Entry.new(id: LIVE, kind: "deploy", release: LIVE, previous: nil, version: "4f2c1aa", by: "ada", status: status,
+        reason: nil, gate: gate, committed: false, at: 1_767_261_600_000_i64, steps: steps, lines: nil)
+      html = ""
+      program(Flint::HistoryDocument.new("shop", [deploy]).to_json) { |flint, _| html = Flint::Dev::DeploymentsPanel.new(flint).render }
+      {html.scan(/azd-flow-step' data-state='(\w+)'/).map(&.[1]), html[/data-moving='(\w+)'/, 1], html.includes?("waits for you")}
+    end
+    states.call("open", nil).should eq({["done", "running", "pending"], "true", false})
+    states.call("waiting", "gate").should eq({["done", "warn", "pending"], "false", true})
   end
 
   it "runs flint for a button, one at a time, and shows how it went" do
