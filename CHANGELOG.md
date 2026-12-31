@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.1.2
+
 - The Deployments tab has three parts: the newest deploy, followed step by step while it goes on, the history, and previews. A preview is planned,
   deployed and taken away there; it goes up only as the plan on the page says. It needs azu 1.39.
 

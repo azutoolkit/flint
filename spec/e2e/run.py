@@ -369,7 +369,8 @@ def a_bare_server():
     app = App("bare", hosts=[name], worker=False)
     settings = (app.dir / "deploy.yml").read_text().replace("/ssh_config", "/bare_ssh_config")
     (app.dir / "deploy.yml").write_text(re.sub("proxy: .*", "", settings))
-    changed = app.flint("setup", "--yes")["hosts"][0]["changed"]
+    # Docker comes from the distribution's mirror, which can be slow.
+    changed = app.flint("setup", "--yes", timeout=600)["hosts"][0]["changed"]
     assert changed[0].startswith("install Docker") and len(changed) == 4, changed
     lab.load_caddy(name)
     (app.dir / "deploy.yml").write_text(settings)

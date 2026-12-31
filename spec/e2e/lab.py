@@ -148,9 +148,14 @@ deploy: {{ health_timeout: 8s, settle_time: 3s, drain_timeout: 10s, retain_relea
     def start(self, *args, cwd=None):
         return subprocess.Popen([FLINT, *args], cwd=cwd or self.dir, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
-    def flint(self, *args, code=0, cwd=None):
+    def flint(self, *args, code=0, cwd=None, timeout=170):
         process = self.start(args[0], "--json", *args[1:], cwd=cwd)
-        output, progress = process.communicate(timeout=170)
+        try:
+            output, progress = process.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            output, progress = process.communicate()
+            raise AssertionError(f"flint {' '.join(args)}: not done after {timeout} seconds\n{output}\n{progress}") from None
         if process.returncode != code:
             raise AssertionError(f"flint {' '.join(args)}: exit code {process.returncode}, not {code}\n{output}\n{progress}")
         assert "correct-horse" not in output + progress, "a secret was printed"

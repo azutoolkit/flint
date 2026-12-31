@@ -1,5 +1,5 @@
 name: flint
-version: 0.1.1
+version: 0.1.2
 description: |
   Deploys containerized applications to any Linux server over SSH, each deploy a saga that can be planned, resumed and undone.
 
