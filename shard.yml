@@ -25,7 +25,7 @@ development_dependencies:
   # For the specs of `flint/dev`: `Azu::Dev.panel`.
   azu:
     github: azutoolkit/azu
-    version: ~> 1.0, >= 1.38.0
+    version: ~> 1.0, >= 1.31.0
   ameba:
     github: crystal-ameba/ameba
     version: ~> 1.7.0
